@@ -1,6 +1,7 @@
 $ErrorActionPreference = 'Stop'
 
-$root   = $PSScriptRoot
+# Repo root is two levels up from scripts/windows/.
+$root   = Resolve-Path (Join-Path $PSScriptRoot '..\..')
 $build  = Join-Path $root 'build'
 $vcvars = 'C:\Program Files (x86)\Microsoft Visual Studio\18\BuildTools\VC\Auxiliary\Build\vcvars64.bat'
 $ninja  = 'C:\PPProgam\ninja_win\bin\ninja.exe'

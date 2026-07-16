@@ -103,5 +103,9 @@ separately-maintained lists.
 - **Git:** ALWAYS use the wrapper for commits/pushes:
   `C:\Users\incxiuefb\Documents\Files\scanersito\git_wrapper.exe`
   (invoke it in place of `git` for `commit`/`push`).
-- Language: C++17, CMake ≥ 3.24, dependencies via FetchContent.
+- Language: C++17, CMake ≥ 3.24, dependencies via FetchContent or vendored
+  single headers in `third_party/`.
+- **Builds:** every platform builds from `scripts/<platform>/` (windows,
+  linux, android). No build scripts at the repo root — no platform is "the"
+  project. `android/` is the phone client's self-contained Gradle project.
 - Design docs live in `docs/superpowers/specs/`.

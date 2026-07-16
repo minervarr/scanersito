@@ -7,23 +7,33 @@ project vision and architecture rules.
 
 ## Layout
 
+One platform-agnostic core, thin per-platform clients. No platform is "the"
+project — Windows, Linux and Android are peers, each built from
+`scripts/<platform>/`.
+
 | Folder | What it is |
 |---|---|
 | `core/` | Business logic + database layer (SQLite now, PostgreSQL-ready). Zero UI deps. Includes the `Backend` seam every client uses. |
 | `net/` | The LAN API: HTTP+JSON server (`ApiServer`) and client (`RemoteBackend`), device-token auth. |
-| `scanner/` | Zebra LS2208 raw-USB access (libusb over the libusbK driver). |
-| `cli/` | The `scanersito` terminal interface. |
+| `scanner/` | Zebra LS2208 raw-USB access (libusb, cross-platform). |
+| `cli/` | The `scanersito` terminal client (desktop). OS-specific bits live in `cli/src/os/`. |
+| `android/` | The phone client: pure C++ NativeActivity on the vk_canvas engine. |
+| `framework/` | `vk_canvas` — the Vulkan canvas/UI engine (git submodule). |
 | `tests/` | Unit + protocol tests (stdlib harness, in-memory SQLite, in-process HTTP). |
+| `scripts/` | Per-platform build entries: `windows/`, `linux/`, `android/`. |
 | `third_party/` | Vendored single-file deps: sqlite3, cpp-httplib, nlohmann/json. |
 
 ## Build
 
-Requires MSVC Build Tools + Ninja + CMake ≥ 3.24 (first configure needs
-internet for libusb).
+Desktop needs CMake ≥ 3.24 + a C++17 toolchain (first configure fetches
+libusb). Android needs JDK 21, Android SDK, NDK 29, and slangc (Vulkan SDK).
 
 ```
-build.bat            # or: pwsh build_msvc.ps1
-build\tests\scanersito_tests.exe   # run the test suite
+scripts\windows\build.bat            # desktop (MSVC + Ninja)
+scripts/linux/build.sh               # desktop (gcc/clang)
+scripts\android\build.bat [install]  # phone APK (Gradle, no Android Studio)
+
+build\tests\scanersito_tests.exe     # run the test suite
 ```
 
 ## Use

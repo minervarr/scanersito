@@ -27,7 +27,7 @@
 #include "core/repos/device_repository.hpp"
 #include "scanner/usb_scanner.hpp"
 
-#include <windows.h> // SetConsoleOutputCP
+#include "os/console.hpp"
 
 #include <cctype>
 #include <cstdio>
@@ -135,7 +135,7 @@ int cmd_listen(uint16_t pid)
 
 int main(int argc, char** argv)
 {
-    SetConsoleOutputCP(CP_UTF8); // the parser prints UTF-8 ✓/✗ marks
+    cli::setup_console(); // UTF-8 output (the parser prints ✓/✗ marks)
 
     // Global options first, then the command and its arguments.
     std::string db_path  = "scanersito.db";
