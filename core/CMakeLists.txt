@@ -9,6 +9,9 @@ add_library(scanersito_core STATIC
     src/repos/product_repository.cpp
     src/repos/sale_repository.cpp
     src/repos/stock_repository.cpp
+    src/services/catalog_service.cpp
+    src/services/inventory_service.cpp
+    src/services/sales_service.cpp
 )
 target_include_directories(scanersito_core PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/include)
 target_link_libraries(scanersito_core PRIVATE sqlite3)
