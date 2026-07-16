@@ -105,7 +105,11 @@ static void init_fonts(android_app* state)
     if (g_msdf_ok) {
         g_renderer->initMsdf(g_msdf);
         g_msdf.releaseAtlasPixels(); // ~MBs; the GPU has it now
-        LOGI("MSDF atlas ready (%ux%u)", g_msdf.atlasW(), g_msdf.atlasH());
+        // If the pipeline didn't come up (e.g. missing msdf shaders), keep
+        // text on the curve path instead of routing it into a dead end.
+        g_msdf_ok = g_renderer->msdfReady();
+        LOGI("MSDF atlas %s (%ux%u)", g_msdf_ok ? "ready" : "UNAVAILABLE",
+             g_msdf.atlasW(), g_msdf.atlasH());
     }
 }
 

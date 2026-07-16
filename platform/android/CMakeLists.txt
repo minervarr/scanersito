@@ -30,6 +30,8 @@ vce_compile_slang(compile_shared_shaders
     composite_frag
     tiling
     coverage
+    msdf_vert    # we call Renderer::initMsdf — consumers must compile these
+    msdf_frag    # two themselves (engine demo doesn't; see engine CLAUDE.md)
 )
 vce_compile_slang(compile_shaders
     ${CMAKE_CURRENT_SOURCE_DIR}/app/src/main/assets/shaders
