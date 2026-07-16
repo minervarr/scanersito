@@ -57,21 +57,21 @@ Living TODO list. Rules for maintaining it (humans and AI assistants):
 
 ## Phase 2c — Android client (started 2026-07)
 
-Pure C++ NativeActivity app (`android/`), no Android Studio — CLI build via
+Pure C++ NativeActivity app (`platform/android/`), no Android Studio — CLI build via
 gradlew (JDK 21, SDK, NDK 29.0.14206865, CMake, slangc from Vulkan SDK).
 Package `io.nava.scanersito`, display name "scanersito". Uses the
 vk_canvas engine (submodule at `framework/vk_canvas`) + scanersito
 `core/` + `net/` (RemoteBackend) compiled for Android.
 
 - [x] Add Vk_Canvas_Lb_LAW submodule at `framework/vk_canvas` (recursive)
-- [x] `android/` Gradle project (wrapper copied from the engine's proven
+- [x] `platform/android/` Gradle project (wrapper copied from the engine's proven
       android build; AGP 9.2.0, groovy DSL, abi splits arm64-v8a/x86_64)
 - [x] CMake entry composing engine core + shaders + scanersito core/net +
       NativeActivity host; `net/` made portable (no ws2_32 on Android)
 - [x] Milestone scene: header / empty sale / TOTAL bar via core::Money;
       `make_remote_backend()` proves the LAN client stack links on Android
-- [x] `build_android.bat` one-run build (+ `install` arg for adb)
-- [ ] APK verified on a real phone (user-run: `build_android.bat install`)
+- [x] `platform/android/build_android.bat` one-run build (+ `install` arg for adb)
+- [ ] APK verified on a real phone (user-run: `platform/android/build_android.bat install`)
 - [ ] Connect screen: server URL + device name -> RemoteBackend (reuse
       `connect` flow), store credentials on the phone
 - [ ] Sale screen: scan input (USB OTG scanner = HID keyboard events),
@@ -101,3 +101,4 @@ live under `framework/`; engine has no input system (host owns event loop).
 - [ ] Server backups (`VACUUM INTO` on schedule) — owner flagged as important
 - [ ] `mcp/` interface
 - [ ] Android client (native, speaks the same HTTP API)
+

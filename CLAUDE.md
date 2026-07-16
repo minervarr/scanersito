@@ -84,11 +84,15 @@ separately-maintained lists.
    metadata (architecture type, active interfaces, platforms, UI framework
    version) lives in a root-level manifest file (`manifest.json`/`.toml`) —
    never encoded in folder names.
-5. **Platform isolation:** ~95% of code must be platform-agnostic. The
-   OS-specific 5% (system tray, native dialogs, USB driver quirks) goes in an
-   `os/` subfolder *inside* the component that needs it (e.g.
-   `gui/src/os/windows.*`), selected by the build system. No root-level
-   `platforms/` folder.
+5. **Platform isolation (updated 2026-07, owner's decision):** ~95% of code
+   must be platform-agnostic. All platforms are EQUAL PEERS under a root
+   `platform/` folder — `platform/windows/`, `platform/linux/`,
+   `platform/android/` — each holding that platform's build entry (and, for
+   Android, the whole self-contained app host project). Build outputs land in
+   `build/<platform>/`. Never put platform-named files/scripts at the repo
+   root; no platform is "the" project. Small OS quirks inside an otherwise
+   portable component still go in an `os/` subfolder there (e.g.
+   `cli/src/os/console.cpp`), selected by the build system.
 6. **No demo copy-paste:** from third-party demos, take build configs,
    dependency manifests, and library init code only; write actual UI
    components and business logic from scratch.
@@ -105,7 +109,8 @@ separately-maintained lists.
   (invoke it in place of `git` for `commit`/`push`).
 - Language: C++17, CMake ≥ 3.24, dependencies via FetchContent or vendored
   single headers in `third_party/`.
-- **Builds:** every platform builds from `scripts/<platform>/` (windows,
-  linux, android). No build scripts at the repo root — no platform is "the"
-  project. `android/` is the phone client's self-contained Gradle project.
+- **Builds:** every platform builds from `platform/<name>/` into
+  `build/<name>/`. No build scripts at the repo root — no platform is "the"
+  project. `platform/android/` is the phone client's self-contained Gradle
+  project.
 - Design docs live in `docs/superpowers/specs/`.

@@ -5,7 +5,7 @@
 set -e
 
 root="$(cd "$(dirname "$0")/../.." && pwd)"
-build="$root/build"
+build="$root/build/linux"
 
 cmake -S "$root" -B "$build" -DCMAKE_BUILD_TYPE=Release
 cmake --build "$build" -j"$(nproc)"

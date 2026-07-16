@@ -1,5 +1,5 @@
 # scanersito Android client — native build entry (reached via
-# android/app/build.gradle -> externalNativeBuild.cmake.path).
+# platform/android/app/build.gradle -> externalNativeBuild.cmake.path).
 #
 # Composes three things into one NativeActivity shared library:
 #   * vk_canvas engine core (framework/vk_canvas submodule) + its shaders
@@ -13,7 +13,7 @@ project(scanersito_android CXX C)
 set(CMAKE_CXX_STANDARD 17)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
 
-set(REPO_ROOT ${CMAKE_CURRENT_SOURCE_DIR}/..)
+set(REPO_ROOT ${CMAKE_CURRENT_SOURCE_DIR}/../..)
 set(VK_CANVAS ${REPO_ROOT}/framework/vk_canvas)
 
 # ---- engine ------------------------------------------------------------------

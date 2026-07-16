@@ -1,0 +1,9 @@
+plugins {
+    id 'com.android.application' version '9.2.0' apply false
+}
+
+// All platforms build into <repo>/build/<platform>/ — Android included.
+// (The NDK's .cxx intermediate cache still lives in the module; ignored.)
+allprojects {
+    layout.buildDirectory = new File(rootDir, "../../build/android/${project.name}")
+}

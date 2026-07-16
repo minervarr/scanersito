@@ -7,9 +7,8 @@ project vision and architecture rules.
 
 ## Layout
 
-One platform-agnostic core, thin per-platform clients. No platform is "the"
-project — Windows, Linux and Android are peers, each built from
-`scripts/<platform>/`.
+One platform-agnostic core; every platform is an equal peer under
+`platform/<name>/`, building into `build/<name>/`.
 
 | Folder | What it is |
 |---|---|
@@ -17,10 +16,9 @@ project — Windows, Linux and Android are peers, each built from
 | `net/` | The LAN API: HTTP+JSON server (`ApiServer`) and client (`RemoteBackend`), device-token auth. |
 | `scanner/` | Zebra LS2208 raw-USB access (libusb, cross-platform). |
 | `cli/` | The `scanersito` terminal client (desktop). OS-specific bits live in `cli/src/os/`. |
-| `android/` | The phone client: pure C++ NativeActivity on the vk_canvas engine. |
+| `platform/` | Per-platform build entries & hosts: `windows/`, `linux/`, `android/` (the phone client — pure C++ NativeActivity on the vk_canvas engine). |
 | `framework/` | `vk_canvas` — the Vulkan canvas/UI engine (git submodule). |
 | `tests/` | Unit + protocol tests (stdlib harness, in-memory SQLite, in-process HTTP). |
-| `scripts/` | Per-platform build entries: `windows/`, `linux/`, `android/`. |
 | `third_party/` | Vendored single-file deps: sqlite3, cpp-httplib, nlohmann/json. |
 
 ## Build
@@ -29,11 +27,11 @@ Desktop needs CMake ≥ 3.24 + a C++17 toolchain (first configure fetches
 libusb). Android needs JDK 21, Android SDK, NDK 29, and slangc (Vulkan SDK).
 
 ```
-scripts\windows\build.bat            # desktop (MSVC + Ninja)
-scripts/linux/build.sh               # desktop (gcc/clang)
-scripts\android\build.bat [install]  # phone APK (Gradle, no Android Studio)
+platform\windows\build.bat                     # -> build\windows\
+platform/linux/build.sh                        # -> build/linux/
+platform\android\build_android.bat [install]   # -> build\android\ (APK)
 
-build\tests\scanersito_tests.exe     # run the test suite
+build\windows\tests\scanersito_tests.exe       # run the test suite
 ```
 
 ## Use

@@ -3,10 +3,9 @@ build/
 *.db-wal
 *.db-shm
 
-# Android (gradle outputs + generated SPIR-V assets)
-android/.gradle/
-android/build/
-android/app/build/
-android/app/src/main/assets/shaders/
-android/local.properties
-android/**/.cxx/
+# Android (gradle caches + NDK intermediates + generated SPIR-V assets;
+# real outputs land in build/android/, covered by build/ above)
+platform/android/.gradle/
+platform/android/app/src/main/assets/shaders/
+platform/android/local.properties
+platform/android/**/.cxx/

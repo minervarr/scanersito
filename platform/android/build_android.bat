@@ -14,12 +14,14 @@ if /i "%1"=="release" set TASK=assembleRelease
 call gradlew.bat %TASK%
 if errorlevel 1 exit /b 1
 
+set OUT=..\..\build\android\app\outputs\apk
+
 echo.
 echo APKs:
-dir /s /b app\build\outputs\apk\*.apk
+dir /s /b %OUT%\*.apk
 
 if /i "%1"=="install" (
-    for /f "delims=" %%f in ('dir /s /b app\build\outputs\apk\debug\*arm64*.apk') do (
+    for /f "delims=" %%f in ('dir /s /b %OUT%\debug\*arm64*.apk') do (
         echo Installing %%f
         adb install -r "%%f"
     )

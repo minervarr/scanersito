@@ -1,8 +1,9 @@
 $ErrorActionPreference = 'Stop'
 
-# Repo root is two levels up from scripts/windows/.
+# Repo root is two levels up from platform/windows/. Each platform builds
+# into its own build/<platform>/ so outputs never collide.
 $root   = Resolve-Path (Join-Path $PSScriptRoot '..\..')
-$build  = Join-Path $root 'build'
+$build  = Join-Path $root 'build\windows'
 $vcvars = 'C:\Program Files (x86)\Microsoft Visual Studio\18\BuildTools\VC\Auxiliary\Build\vcvars64.bat'
 $ninja  = 'C:\PPProgam\ninja_win\bin\ninja.exe'
 
@@ -29,3 +30,4 @@ Write-Host "[3/3] Building ($env:NUMBER_OF_PROCESSORS cores)..." -ForegroundColo
 if ($LASTEXITCODE -ne 0) { throw 'Build failed' }
 
 Write-Host "`nDone: $build\cli\scanersito.exe" -ForegroundColor Green
+Write-Host "Tests: $build\tests\scanersito_tests.exe" -ForegroundColor Green
