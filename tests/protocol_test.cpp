@@ -1,56 +1,11 @@
 // The HTTP API, exercised over real sockets: in-process ApiServer on an
 // ephemeral port + httplib client. What curl would see, a test sees.
 #include "harness.hpp"
-
-#include "core/db/database.hpp"
-#include "core/db/migrator.hpp"
-#include "net/api_server.hpp"
-
-#include <httplib.h>
-#include <nlohmann/json.hpp>
-
-#include <memory>
-#include <thread>
+#include "live_server.hpp"
 
 using json = nlohmann::json;
 
 namespace {
-
-// One live server per test: migrated :memory: DB, listening on 127.0.0.1.
-struct LiveServer {
-    std::unique_ptr<core::db::Connection> conn;
-    std::unique_ptr<net::ApiServer>       server;
-    std::thread                           thread;
-    int                                   port = 0;
-
-    LiveServer()
-    {
-        conn = core::db::open_sqlite(":memory:");
-        core::db::migrate(*conn);
-        server = std::make_unique<net::ApiServer>(*conn, "test-server");
-        port   = server->bind_any("127.0.0.1");
-        thread = std::thread([this] { server->listen_after_bind(); });
-        server->wait_ready();
-    }
-
-    ~LiveServer()
-    {
-        server->stop();
-        thread.join();
-    }
-
-    httplib::Client client() { return httplib::Client("127.0.0.1", port); }
-
-    // Registers a device and returns its token.
-    std::string register_device(const char* name = "caja-test")
-    {
-        auto c   = client();
-        auto res = c.Post("/api/devices/register",
-                          json{{"name", name}, {"role", "sale_point"}}.dump(),
-                          "application/json");
-        return json::parse(res->body)["token"];
-    }
-};
 
 httplib::Headers auth(const std::string& token)
 {

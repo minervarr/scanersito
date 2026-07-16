@@ -10,6 +10,7 @@ add_executable(scanersito_tests
     services_test.cpp
     backend_test.cpp
     protocol_test.cpp
+    remote_backend_test.cpp
 )
 target_link_libraries(scanersito_tests PRIVATE scanersito_core scanersito_net)
 if(MSVC)

@@ -2,6 +2,7 @@
 # The only component allowed to include httplib.h / nlohmann json.
 add_library(scanersito_net STATIC
     src/api_server.cpp
+    src/remote_backend.cpp
 )
 target_include_directories(scanersito_net
     PUBLIC  ${CMAKE_CURRENT_SOURCE_DIR}/include

@@ -19,6 +19,7 @@
 
 #include "core/backend_local.hpp"
 #include "net/api_server.hpp"
+#include "net/remote_backend.hpp"
 #include "core/barcode.hpp"
 #include "core/db/database.hpp"
 #include "core/db/migrator.hpp"
@@ -31,6 +32,7 @@
 #include <cctype>
 #include <cstdio>
 #include <cstdlib>
+#include <memory>
 #include <string>
 #include <vector>
 
@@ -52,7 +54,14 @@ void print_usage()
         "  listen                   raw scanner monitor\n"
         "  parse <code>             offline EAN/UPC parse\n"
         "\n"
-        "  --keyboard               don't open the USB scanner; type barcodes\n");
+        "Client-server:\n"
+        "  serve [--port <n>]       run the LAN server on this PC (default 7350)\n"
+        "  connect <url> [--name <device>] [--role sale_point|register|admin]\n"
+        "                           register this device with a server; afterwards\n"
+        "                           every command runs against it\n"
+        "\n"
+        "  --keyboard               don't open the USB scanner; type barcodes\n"
+        "  --local                  ignore the configured server, use the local DB\n");
 }
 
 // This CLI instance's identity in the devices table. Created on first run.
@@ -131,6 +140,7 @@ int main(int argc, char** argv)
     // Global options first, then the command and its arguments.
     std::string db_path  = "scanersito.db";
     bool        keyboard = false;
+    bool        local    = false;
     uint16_t    pid      = scanner::UsbScanner::DEFAULT_PID;
 
     std::vector<std::string> args;
@@ -138,6 +148,7 @@ int main(int argc, char** argv)
         std::string a = argv[i];
         if (a == "--db" && i + 1 < argc)       db_path  = argv[++i];
         else if (a == "--keyboard")            keyboard = true;
+        else if (a == "--local")               local    = true;
         else if (a == "--pid" && i + 1 < argc) {
             pid = static_cast<uint16_t>(std::strtoul(argv[++i], nullptr, 16));
             if (pid == 0) {
@@ -195,10 +206,59 @@ int main(int argc, char** argv)
             return 0;
         }
 
-        int64_t device_id = ensure_device(*conn);
+        core::ConfigRepository config(*conn);
 
-        core::LocalBackend backend(*conn, device_id);
-        cli::App app{backend, keyboard, pid};
+        if (command == "connect") {
+            if (args.empty()) {
+                std::fprintf(stderr,
+                             "[x] Usage: scanersito connect <url> [--name <device>] "
+                             "[--role sale_point|register|admin]\n");
+                return 1;
+            }
+            std::string url  = args[0];
+            std::string name = config.get("device_name").value_or("caja-1");
+            std::string role = "sale_point";
+            for (size_t i = 1; i + 1 < args.size(); ++i) {
+                if (args[i] == "--name") name = args[i + 1];
+                if (args[i] == "--role") role = args[i + 1];
+            }
+
+            auto creds = net::RemoteBackend::register_device(url, name, role);
+            if (!creds) {
+                std::fprintf(stderr,
+                             "[x] Device name '%s' is already registered on that "
+                             "server. Pick another: connect %s --name <other>\n",
+                             name.c_str(), url.c_str());
+                return 1;
+            }
+
+            core::db::Transaction tx(*conn);
+            config.set("server_url", url);
+            config.set("server_token", creds->token);
+            config.set("device_name", name);
+            tx.commit();
+
+            net::RemoteBackend backend(url, creds->token);
+            auto info = backend.info();
+            std::printf("[*] Connected to '%s' at %s as device '%s' (%s).\n"
+                        "[*] All commands now run against the server. Use --local "
+                        "to force the local database.\n",
+                        info.name.c_str(), url.c_str(), name.c_str(), role.c_str());
+            return 0;
+        }
+
+        // Remote when connected (and not overridden), local otherwise.
+        std::unique_ptr<core::Backend> backend;
+        auto server_url = config.get("server_url");
+        if (server_url && !local) {
+            backend = std::make_unique<net::RemoteBackend>(
+                *server_url, config.get("server_token").value_or(""));
+        } else {
+            int64_t device_id = ensure_device(*conn);
+            backend = std::make_unique<core::LocalBackend>(*conn, device_id);
+        }
+
+        cli::App app{*backend, keyboard, pid};
 
         if (command == "sell")    return cli::cmd_sell(app);
         if (command == "intake")  return cli::cmd_intake(app);
