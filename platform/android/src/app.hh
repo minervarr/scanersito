@@ -78,7 +78,8 @@ private:
     std::string status_;
     int         status_kind_ = 0; // 0 dim, 1 ok/green, 2 warn/yellow, 3 error/red
 
-    bool scanner_open_ = false; // poll_scanner() auto-retries while false
+    bool scanner_open_   = false; // poll_scanner() auto-retries while false
+    bool reconnect_arm_  = false; // first tap arms, second tap changes server
 
     std::vector<Hit> hits_; // rebuilt every frame by the draw code
 

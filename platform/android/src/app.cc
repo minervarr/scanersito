@@ -291,12 +291,33 @@ void App::act(int action)
         return;
     }
 
+    // Any action other than the second reconnect tap disarms it.
+    if (action != ActReconnect)
+        reconnect_arm_ = false;
+
     switch (action) {
         case ActMode:
             screen_ = (screen_ == Screen::Sale) ? Screen::Intake : Screen::Sale;
             set_status(screen_ == Screen::Sale
                            ? "Modo VENTA"
                            : "Modo INGRESO: escanea para registrar/abastecer", 0);
+            return;
+        case ActReconnect:
+            if (!reconnect_arm_) {
+                reconnect_arm_ = true;
+                set_status("Toca el nombre otra vez para cambiar de servidor", 2);
+            } else {
+                // Note: re-registering later takes a NEW movil-N name; the
+                // old device row stays on the server (cleanup = future work).
+                std::remove(config_path().c_str());
+                backend_.reset();
+                cart_ = core::Cart{};
+                cfg_url_.clear(); cfg_token_.clear(); cfg_name_.clear();
+                ip_input_.clear();
+                reconnect_arm_ = false;
+                screen_ = Screen::Connect;
+                set_status("Ingresa la IP del servidor", 0);
+            }
             return;
         case ActPayCash:    complete_sale("cash"); break;
         case ActPayYape:    complete_sale("yape"); break;
@@ -690,6 +711,10 @@ void App::draw_header(Canvas& c)
     c.rect(x, y, w, h * 0.065f, col::panel);
     c.textStyled("SCANERSITO", x + w * 0.04f, y + h * 0.020f, h * 0.026f,
                  col::text, FontStyle::Bold);
+
+    // Device name — tap twice to change server (see ActReconnect).
+    c.text(cfg_name_, x + w * 0.30f, y + h * 0.024f, h * 0.016f, col::dim);
+    add_hit(x + w * 0.28f, y, w * 0.22f, h * 0.065f, ActReconnect);
 
     bool sale = screen_ == Screen::Sale;
     float mbw = w * 0.24f, mbh = h * 0.042f;
