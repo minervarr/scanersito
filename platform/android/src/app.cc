@@ -223,11 +223,14 @@ void App::key(int keycode)
             }
             if (enter) save_form();
             break;
-        case Screen::Qty:
-            if (c >= '0' && c <= '9') qty_input_.push_back(c);
-            if (del && !qty_input_.empty()) qty_input_.pop_back();
+        case Screen::Qty: {
+            std::string& field = qty_cost_focused_ ? qty_cost_ : qty_input_;
+            if ((c >= '0' && c <= '9') || (c == '.' && qty_cost_focused_))
+                field.push_back(c);
+            if (del && !field.empty()) field.pop_back();
             if (enter) confirm_qty();
             break;
+        }
         default: // Sale & Intake: digits build the barcode, Enter submits
             if (c >= '0' && c <= '9') scan_buffer_.push_back(c);
             if (del && !scan_buffer_.empty()) scan_buffer_.pop_back();
@@ -271,11 +274,15 @@ void App::act(int action)
     }
 
     if (screen_ == Screen::Qty) {
+        std::string& field = qty_cost_focused_ ? qty_cost_ : qty_input_;
         if (action >= ActCharBase) {
             char c = static_cast<char>(action - ActCharBase);
-            if (c >= '0' && c <= '9') qty_input_.push_back(c);
+            if ((c >= '0' && c <= '9') || (c == '.' && qty_cost_focused_))
+                field.push_back(c);
         }
-        else if (action == ActBackspace && !qty_input_.empty()) qty_input_.pop_back();
+        else if (action == ActBackspace && !field.empty()) field.pop_back();
+        else if (action == ActFieldQty)   qty_cost_focused_ = false;
+        else if (action == ActFieldCost)  qty_cost_focused_ = true;
         else if (action == ActQtyOk)      confirm_qty();
         else if (action == ActFormCancel) {
             screen_ = Screen::Intake;
@@ -367,6 +374,8 @@ void App::submit_barcode(const std::string& code)
                 qty_product_name_ = product->name;
                 form_barcode_     = code;
                 qty_input_.clear();
+                qty_cost_.clear();
+                qty_cost_focused_ = false;
                 screen_ = Screen::Qty;
                 set_status("Stock actual: " +
                            std::to_string(product->stock_cached), 0);
@@ -423,6 +432,8 @@ void App::save_form()
                    (price ? "  " + fmt_money(*price) : "  (sin precio)"));
         qty_product_name_ = form_name_;
         qty_input_.clear();
+        qty_cost_.clear();
+        qty_cost_focused_ = false;
         screen_ = Screen::Qty;
         set_status("Registrado. Cuantos llegaron?", 1);
     } catch (const core::BackendError& e) {
@@ -437,8 +448,16 @@ void App::confirm_qty()
         set_status("Cantidad invalida", 2);
         return;
     }
+    std::optional<core::Money> cost;
+    if (!qty_cost_.empty()) {
+        cost = core::Money::parse(qty_cost_);
+        if (!cost) {
+            set_status("Costo invalido (ej. 2.80)", 2);
+            return;
+        }
+    }
     try {
-        auto p = backend_->intake(form_barcode_, qty, "movil");
+        auto p = backend_->intake(form_barcode_, qty, "movil", cost);
         if (p) {
             log_intake("+" + std::to_string(qty) + "  " + p->name +
                        "  (stock " + std::to_string(p->stock_cached) + ")");
@@ -873,10 +892,22 @@ void App::draw_qty(Canvas& c)
     c.text(status_, x + w * 0.05f, y + h * 0.125f, h * 0.017f,
            status_color(status_kind_));
 
-    c.rect(x + w * 0.05f, y + h * 0.165f, w * 0.90f, h * 0.065f, col::track,
-           w * 0.015f);
+    // CANTIDAD and COSTO side by side; tap to switch which one the pad edits.
+    bool costF = qty_cost_focused_;
+    c.text("CANTIDAD", x + w * 0.05f, y + h * 0.160f, h * 0.015f, col::dim);
+    c.rect(x + w * 0.05f, y + h * 0.180f, w * 0.42f, h * 0.060f,
+           costF ? col::panel2 : col::track, w * 0.015f);
     c.textStyled(qty_input_.empty() ? "1" : qty_input_, x + w * 0.08f,
-                 y + h * 0.182f, h * 0.030f, col::text, FontStyle::Bold);
+                 y + h * 0.196f, h * 0.028f, col::text, FontStyle::Bold);
+    add_hit(x + w * 0.05f, y + h * 0.180f, w * 0.42f, h * 0.060f, ActFieldQty);
+
+    c.text("COSTO UNIT (opcional)", x + w * 0.53f, y + h * 0.160f, h * 0.015f,
+           col::dim);
+    c.rect(x + w * 0.53f, y + h * 0.180f, w * 0.42f, h * 0.060f,
+           costF ? col::track : col::panel2, w * 0.015f);
+    c.text(qty_cost_.empty() ? "-" : "S/ " + qty_cost_, x + w * 0.56f,
+           y + h * 0.196f, h * 0.024f, col::text);
+    add_hit(x + w * 0.53f, y + h * 0.180f, w * 0.42f, h * 0.060f, ActFieldCost);
 
     draw_numpad(c, y + h * 0.27f, h * 0.42f);
 

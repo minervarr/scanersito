@@ -8,7 +8,8 @@ void StockRepository::apply(const StockMovement& movement)
 {
     auto ins = conn_.prepare(
         "INSERT INTO stock_movements (product_id, delta, type, sale_id, "
-        "device_id, note, created_at, uuid) VALUES (?, ?, ?, ?, ?, ?, ?, ?)");
+        "device_id, note, created_at, uuid, unit_cost_minor) "
+        "VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)");
     ins->bind_int(1, movement.product_id);
     ins->bind_int(2, movement.delta);
     ins->bind_text(3, to_db_string(movement.type));
@@ -19,6 +20,8 @@ void StockRepository::apply(const StockMovement& movement)
     ins->bind_text(6, movement.note);
     ins->bind_text(7, db::iso8601_now_utc());
     ins->bind_text(8, uuid4());
+    if (movement.unit_cost) ins->bind_int(9, movement.unit_cost->minor());
+    else                    ins->bind_null(9);
     ins->step();
 
     auto cache = conn_.prepare(

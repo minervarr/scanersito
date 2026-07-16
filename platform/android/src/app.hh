@@ -33,8 +33,9 @@ private:
         ActPayCash, ActPayYape, ActCancelSale, ActUsb,
         ActMode,                      // toggle VENTA <-> INGRESO
         ActFieldName, ActFieldPrice,  // focus a form field
+        ActFieldQty, ActFieldCost,    // focus a qty-screen field
         ActSave, ActFormCancel,       // form / qty confirm + abort
-        ActQtyOk,
+        ActQtyOk, ActReconnect,
         ActRowBase  = 100,  // + line index: decrement that cart line
         ActCharBase = 1000, // + ASCII char: on-screen keyboard key
     };
@@ -68,6 +69,8 @@ private:
     std::string form_price_;
     bool        form_price_focused_ = false;
     std::string qty_input_;          // quantity prompt buffer ("" -> 1)
+    std::string qty_cost_;           // purchase cost per unit ("" -> unknown)
+    bool        qty_cost_focused_ = false;
     std::string qty_product_name_;
     std::vector<std::string> intake_log_; // newest first, capped
 

@@ -239,6 +239,36 @@ TEST(stock_apply_updates_ledger_and_cache)
     CHECK_EQ(stock.ledger_sum(id), 3);                  // source of truth agrees
 }
 
+TEST(stock_apply_persists_unit_cost)
+{
+    auto conn = make_db();
+    ProductRepository products(*conn);
+    StockRepository   stock(*conn);
+
+    int64_t id = products.create("Caja Coca-Cola", "", 0, "");
+
+    StockMovement intake;
+    intake.product_id = id;
+    intake.delta      = 24;
+    intake.type       = StockMovement::Type::Intake;
+    intake.unit_cost  = Money::from_minor(280); // what WE paid per unit
+    stock.apply(intake);
+
+    StockMovement legacy;
+    legacy.product_id = id;
+    legacy.delta      = 1;
+    legacy.type       = StockMovement::Type::Intake; // no cost given
+    stock.apply(legacy);
+
+    auto stmt = conn->prepare(
+        "SELECT unit_cost_minor, unit_cost_minor IS NULL FROM stock_movements "
+        "ORDER BY id");
+    CHECK(stmt->step());
+    CHECK_EQ(stmt->column_int(0), 280);
+    CHECK(stmt->step());
+    CHECK_EQ(stmt->column_int(1), 1); // NULL, not 0 — unknown is not "free"
+}
+
 TEST(stock_negative_report_lists_only_negative_products)
 {
     auto conn = make_db();

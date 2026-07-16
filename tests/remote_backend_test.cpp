@@ -37,10 +37,17 @@ TEST(remote_backend_full_contract_over_http)
     CHECK(backend.set_price("7750049013952", Money::from_minor(400)));
     CHECK(!backend.set_price("000000", Money::from_minor(400)));
 
-    auto stocked = backend.intake("7750049013952", 5, "delivery");
+    auto stocked = backend.intake("7750049013952", 5, "delivery",
+                                  Money::from_minor(320)); // cost crosses the wire
     CHECK(stocked.has_value());
     CHECK_EQ(stocked->stock_cached, 5);
     CHECK(!backend.intake("000000", 1, "").has_value());
+    {
+        auto stmt = s.conn->prepare(
+            "SELECT unit_cost_minor FROM stock_movements WHERE type='intake'");
+        CHECK(stmt->step());
+        CHECK_EQ(stmt->column_int(0), 320);
+    }
 
     SaleRequest req;
     SalesService::RecordedItem item;

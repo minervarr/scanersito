@@ -129,13 +129,16 @@ bool RemoteBackend::set_price(const std::string& barcode, const core::Money& pri
 
 std::optional<core::Product> RemoteBackend::intake(const std::string& barcode,
                                                    int64_t quantity,
-                                                   const std::string& note)
+                                                   const std::string& note,
+                                                   std::optional<core::Money> cost)
 {
-    auto res = impl_->client.Post(
-        "/api/intake", impl_->auth,
-        json{ { "barcode", barcode }, { "quantity", quantity },
-              { "note", note } }.dump(),
-        "application/json");
+    json body{ { "barcode", barcode }, { "quantity", quantity },
+               { "note", note } };
+    if (cost)
+        body["cost_minor"] = cost->minor();
+
+    auto res = impl_->client.Post("/api/intake", impl_->auth, body.dump(),
+                                  "application/json");
     if (res && res->status == 404)
         return std::nullopt;
     return product_from_json(expect_ok(res, impl_->base_url, "intake"));

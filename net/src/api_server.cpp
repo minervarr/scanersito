@@ -171,9 +171,13 @@ struct ApiServer::Impl {
         svr.Post("/api/intake",
                  guarded([](core::LocalBackend& b, const Request& req, Response& res) {
                      json body = json::parse(req.body);
+                     std::optional<core::Money> cost;
+                     if (body.contains("cost_minor") && !body["cost_minor"].is_null())
+                         cost = core::Money::from_minor(
+                             body["cost_minor"].get<int64_t>());
                      auto p = b.intake(body.at("barcode").get<std::string>(),
                                        body.at("quantity").get<int64_t>(),
-                                       body.value("note", ""));
+                                       body.value("note", ""), cost);
                      if (!p) { reply_error(res, 404, "unknown barcode"); return; }
                      reply_json(res, product_to_json(*p));
                  }));

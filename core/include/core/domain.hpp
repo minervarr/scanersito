@@ -95,6 +95,7 @@ struct StockMovement {
     Type                   type = Type::Adjustment;
     std::optional<int64_t> sale_id;   // set when type == Sale
     std::optional<int64_t> device_id;
+    std::optional<Money>   unit_cost; // what WE paid per unit (intake); v3
     std::string            note;
     std::string            created_at;
 };

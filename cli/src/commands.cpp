@@ -304,7 +304,18 @@ int cmd_intake(App& app)
             continue;
         }
 
-        auto p = app.backend.intake(*line, qty, "");
+        // Purchase cost per unit — optional; empty = unknown (NOT zero).
+        std::optional<Money> cost;
+        auto cost_text = prompt(queue, "    Unit cost (optional, e.g. 2.80): ");
+        if (!cost_text)
+            return 0;
+        if (!cost_text->empty()) {
+            cost = Money::parse(*cost_text);
+            if (!cost)
+                std::printf("    [!] Invalid cost, stored as unknown\n");
+        }
+
+        auto p = app.backend.intake(*line, qty, "", cost);
         std::printf("  + %s: stock now %lld\n\n", p->name.c_str(),
                     static_cast<long long>(p->stock_cached));
     }

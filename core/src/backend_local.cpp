@@ -36,9 +36,11 @@ bool LocalBackend::set_price(const std::string& barcode, const Money& price)
 
 std::optional<Product> LocalBackend::intake(const std::string& barcode,
                                             int64_t quantity,
-                                            const std::string& note)
+                                            const std::string& note,
+                                            std::optional<Money> cost)
 {
-    return inventory_.intake(barcode, quantity, device_id_, note);
+    return inventory_.intake(barcode, quantity, device_id_, note,
+                             std::move(cost));
 }
 
 SalesService::Receipt LocalBackend::record_sale(const SaleRequest& request)

@@ -5,7 +5,8 @@ namespace core {
 std::optional<Product> InventoryService::intake(const std::string& barcode,
                                                 int64_t quantity,
                                                 std::optional<int64_t> device_id,
-                                                const std::string& note)
+                                                const std::string& note,
+                                                std::optional<Money> cost)
 {
     auto product = products_.find_by_barcode(barcode);
     if (!product)
@@ -16,6 +17,7 @@ std::optional<Product> InventoryService::intake(const std::string& barcode,
     m.delta      = quantity;
     m.type       = StockMovement::Type::Intake;
     m.device_id  = device_id;
+    m.unit_cost  = cost;
     m.note       = note;
 
     db::Transaction tx(conn_);

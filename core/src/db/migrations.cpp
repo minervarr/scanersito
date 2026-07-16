@@ -155,9 +155,16 @@ void v2_backfill_uuids(Connection& conn)
     }
 }
 
+// v3 — purchase cost per intake movement. NULL = unknown (all legacy rows):
+// deliberately distinct from 0, which would mean "it was free".
+constexpr const char* V3_SCHEMA = R"SQL(
+ALTER TABLE stock_movements ADD COLUMN unit_cost_minor INTEGER;
+)SQL";
+
 constexpr Migration MIGRATIONS[] = {
     { 1, V1_SCHEMA, nullptr },
     { 2, V2_SCHEMA, &v2_backfill_uuids },
+    { 3, V3_SCHEMA, nullptr },
 };
 
 } // namespace

@@ -72,6 +72,21 @@ TEST(inventory_intake_by_barcode_increases_stock)
     CHECK(!inventory.intake("0000000000000", 1, std::nullopt, "").has_value());
 }
 
+TEST(inventory_intake_records_purchase_cost)
+{
+    auto conn = make_db();
+    seed_coke(*conn);
+
+    InventoryService inventory(*conn);
+    inventory.intake("7750049013952", 6, std::nullopt, "lote",
+                     Money::from_minor(310));
+
+    auto stmt = conn->prepare(
+        "SELECT unit_cost_minor FROM stock_movements WHERE type='intake'");
+    CHECK(stmt->step());
+    CHECK_EQ(stmt->column_int(0), 310);
+}
+
 TEST(inventory_adjust_records_correction)
 {
     auto conn = make_db();

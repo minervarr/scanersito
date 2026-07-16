@@ -18,11 +18,13 @@ public:
     explicit InventoryService(db::Connection& conn)
         : conn_(conn), products_(conn), stock_(conn) {}
 
-    // Goods received (type=intake). Returns the product with refreshed stock,
-    // or nullopt if the barcode is unknown.
+    // Goods received (type=intake). `cost` = purchase price per unit, when
+    // known. Returns the product with refreshed stock, or nullopt if the
+    // barcode is unknown.
     std::optional<Product> intake(const std::string& barcode, int64_t quantity,
                                   std::optional<int64_t> device_id,
-                                  const std::string& note);
+                                  const std::string& note,
+                                  std::optional<Money> cost = std::nullopt);
 
     // Manual correction (type=adjustment), e.g. breakage or a recount.
     void adjust(int64_t product_id, int64_t delta,

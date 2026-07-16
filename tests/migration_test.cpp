@@ -19,7 +19,7 @@ TEST(migrate_brings_fresh_db_to_current_version)
     auto conn = open_sqlite(":memory:");
     CHECK_EQ(schema_version(*conn), 0); // no schema_migrations table yet
     migrate(*conn);
-    CHECK_EQ(schema_version(*conn), 2);
+    CHECK_EQ(schema_version(*conn), 3);
 }
 
 TEST(migrate_creates_all_v1_tables)
@@ -64,8 +64,32 @@ TEST(migrate_is_idempotent)
     auto conn = open_sqlite(":memory:");
     migrate(*conn);
     migrate(*conn); // second run must be a no-op, not an error
-    CHECK_EQ(schema_version(*conn), 2);
+    CHECK_EQ(schema_version(*conn), 3);
     CHECK_EQ(scalar(*conn, "SELECT COUNT(*) FROM payment_methods"), 5);
+}
+
+// ---- v3: purchase cost on intake movements ---------------------------------
+
+TEST(migrate_v3_adds_unit_cost_preserving_v2_data)
+{
+    auto conn = open_sqlite(":memory:");
+    migrate(*conn, 2); // a database from the v0.2 era
+
+    conn->execute("INSERT INTO products (name, created_at, uuid) "
+                  "VALUES ('Old', 'T', 'u-1')");
+    conn->execute("INSERT INTO stock_movements (product_id, delta, type, "
+                  "created_at, uuid) VALUES (1, 5, 'intake', 'T', 'u-2')");
+
+    migrate(*conn);
+    CHECK_EQ(schema_version(*conn), 3);
+
+    // Legacy movement survives with NULL cost; the column accepts values.
+    auto stmt = conn->prepare(
+        "SELECT unit_cost_minor IS NULL, delta FROM stock_movements WHERE id = 1");
+    CHECK(stmt->step());
+    CHECK_EQ(stmt->column_int(0), 1);
+    CHECK_EQ(stmt->column_int(1), 5);
+    conn->execute("UPDATE stock_movements SET unit_cost_minor = 420 WHERE id = 1");
 }
 
 // ---- v2: UUIDs + device tokens (sync groundwork) -------------------------
@@ -86,7 +110,7 @@ TEST(migrate_v2_backfills_uuids_for_v1_data)
 
     migrate(*conn); // upgrade to current
 
-    CHECK_EQ(schema_version(*conn), 2);
+    CHECK_EQ(schema_version(*conn), 3);
     const char* tables[] = { "products", "devices", "sales", "stock_movements" };
     for (const char* t : tables) {
         auto stmt = conn->prepare(std::string("SELECT uuid FROM ") + t);

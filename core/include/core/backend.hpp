@@ -73,11 +73,12 @@ public:
     // false = no product carries that barcode.
     virtual bool set_price(const std::string& barcode, const Money& price) = 0;
 
-    // Goods received. Returns the refreshed product, nullopt if the barcode
-    // is unknown.
+    // Goods received. `cost` = purchase price per unit when known (v3).
+    // Returns the refreshed product, nullopt if the barcode is unknown.
     virtual std::optional<Product> intake(const std::string& barcode,
                                           int64_t quantity,
-                                          const std::string& note) = 0;
+                                          const std::string& note,
+                                          std::optional<Money> cost = std::nullopt) = 0;
 
     virtual SalesService::Receipt record_sale(const SaleRequest& request) = 0;
 

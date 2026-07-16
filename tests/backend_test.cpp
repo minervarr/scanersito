@@ -66,6 +66,21 @@ TEST(backend_intake_and_stock_report)
     CHECK_EQ(backend.stock_report(true).size(), static_cast<size_t>(0));
 }
 
+TEST(backend_intake_persists_cost)
+{
+    auto conn = make_db();
+    LocalBackend backend(*conn, std::nullopt);
+    backend.register_product("Coca-Cola", "", 350, "ml", "7750049013952",
+                             Money::from_minor(500));
+
+    backend.intake("7750049013952", 6, "lote 4", Money::from_minor(310));
+
+    auto stmt = conn->prepare(
+        "SELECT unit_cost_minor FROM stock_movements WHERE type='intake'");
+    CHECK(stmt->step());
+    CHECK_EQ(stmt->column_int(0), 310);
+}
+
 TEST(backend_record_sale_full_flow)
 {
     auto conn = make_db();
