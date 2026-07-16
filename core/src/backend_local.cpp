@@ -1,0 +1,96 @@
+#include "core/backend_local.hpp"
+
+#include <map>
+
+namespace core {
+
+BackendInfo LocalBackend::info()
+{
+    BackendInfo i;
+    i.name     = config_.get("device_name").value_or("local");
+    i.version  = "scanersito/0.2";
+    i.currency = config_.get("currency").value_or(Money::DEFAULT_CURRENCY);
+    return i;
+}
+
+std::optional<Product> LocalBackend::lookup_product(const std::string& barcode)
+{
+    return products_.find_by_barcode(barcode);
+}
+
+int64_t LocalBackend::register_product(const std::string& name,
+                                       const std::string& brand,
+                                       double size_value,
+                                       const std::string& size_unit,
+                                       const std::string& barcode,
+                                       std::optional<Money> price)
+{
+    return catalog_.register_product(name, brand, size_value, size_unit,
+                                     barcode, std::move(price));
+}
+
+bool LocalBackend::set_price(const std::string& barcode, const Money& price)
+{
+    return catalog_.set_price_by_barcode(barcode, price);
+}
+
+std::optional<Product> LocalBackend::intake(const std::string& barcode,
+                                            int64_t quantity,
+                                            const std::string& note)
+{
+    return inventory_.intake(barcode, quantity, device_id_, note);
+}
+
+SalesService::Receipt LocalBackend::record_sale(const SaleRequest& request)
+{
+    try {
+        return sales_.record_sale(request.items, request.payment_code, device_id_);
+    } catch (const std::runtime_error& e) {
+        throw BackendError(e.what()); // one error type at the seam
+    }
+}
+
+std::vector<Product> LocalBackend::stock_report(bool negative_only)
+{
+    return negative_only ? products_.list_negative_stock()
+                         : products_.list_active();
+}
+
+std::vector<Product> LocalBackend::search_products(const std::string& text)
+{
+    return text.empty() ? products_.list_active() : products_.search(text);
+}
+
+DailyReport LocalBackend::today_report()
+{
+    std::string today = db::iso8601_now_utc().substr(0, 10);
+    std::string cur   = info().currency;
+
+    std::map<int64_t, std::string> method_names;
+    for (const auto& pm : sales_repo_.payment_methods())
+        method_names[pm.id] = pm.name;
+
+    DailyReport report;
+    int64_t grand = 0;
+    std::map<std::string, int64_t> by_method;
+
+    for (const Sale& s : sales_repo_.list_completed(today)) {
+        DailyReport::Line line;
+        line.sale_id      = s.id;
+        line.completed_at = s.completed_at.value_or("");
+        line.total        = s.total;
+        line.payment_name = s.payment_method_id
+                                ? method_names[*s.payment_method_id]
+                                : "?";
+        grand += s.total.minor();
+        by_method[line.payment_name] += s.total.minor();
+        report.sales.push_back(std::move(line));
+    }
+
+    report.grand_total = Money::from_minor(grand, cur);
+    for (const auto& [name, minor] : by_method)
+        report.by_method.emplace_back(name, Money::from_minor(minor, cur));
+    return report;
+}
+
+} // namespace core

@@ -2,16 +2,11 @@
 
 #include "input.hpp"
 
+#include "core/cart.hpp"
 #include "core/money.hpp"
-#include "core/repos/product_repository.hpp"
-#include "core/repos/sale_repository.hpp"
-#include "core/services/catalog_service.hpp"
-#include "core/services/inventory_service.hpp"
-#include "core/services/sales_service.hpp"
 
 #include <cctype>
 #include <cstdio>
-#include <map>
 #include <memory>
 #include <sstream>
 #include <vector>
@@ -69,7 +64,7 @@ std::optional<std::string> prompt(InputQueue& queue, const std::string& text)
 
 // Interactive registration for a barcode the catalog doesn't know yet.
 // Returns true if the product was created.
-bool register_product_flow(InputQueue& queue, core::db::Connection& conn,
+bool register_product_flow(InputQueue& queue, core::Backend& backend,
                            const std::string& barcode)
 {
     std::printf("    Barcode %s is not registered.\n", barcode.c_str());
@@ -101,13 +96,12 @@ bool register_product_flow(InputQueue& queue, core::db::Connection& conn,
     }
 
     double size_value = size->empty() ? 0 : std::strtod(size->c_str(), nullptr);
-    core::CatalogService catalog(conn);
-    catalog.register_product(*name, *brand, size_value, unit, barcode, price);
+    backend.register_product(*name, *brand, size_value, unit, barcode, price);
     std::printf("    Registered '%s'.\n", name->c_str());
     return true;
 }
 
-void print_sale_items(const std::vector<core::SaleItem>& items)
+void print_receipt_items(const std::vector<core::SaleItem>& items)
 {
     int n = 1;
     for (const auto& it : items) {
@@ -117,6 +111,19 @@ void print_sale_items(const std::vector<core::SaleItem>& items)
                     fmt_money(it.unit_price).c_str(),
                     fmt_money(it.line_total).c_str());
     }
+}
+
+void print_cart(const core::Cart& cart)
+{
+    int n = 1;
+    for (const auto& l : cart.lines()) {
+        std::printf("    %2d) %-30s %3lld x %8s = %10s\n", n++,
+                    l.product_name.c_str(),
+                    static_cast<long long>(l.quantity),
+                    fmt_money(l.unit_price).c_str(),
+                    fmt_money(l.line_total()).c_str());
+    }
+    std::printf("    TOTAL: %s\n", fmt_money(cart.total()).c_str());
 }
 
 // Opens the scanner unless --keyboard was given; returns nullptr (with a
@@ -144,8 +151,6 @@ std::unique_ptr<scanner::UsbScanner> maybe_open_scanner(const App& app)
 
 int cmd_sell(App& app)
 {
-    core::SalesService sales(app.conn);
-
     std::printf("=== NEW SALE ===\n"
                 "Scan/type a barcode to add. Commands: done [cash|yape|plin|card],\n"
                 "qty <line> <n>, remove <line>, list, cancel\n\n");
@@ -154,13 +159,12 @@ int cmd_sell(App& app)
     InputQueue queue;
     InputSources sources(queue, dev.get());
 
-    int64_t sale = sales.start(app.device_id);
+    core::Cart cart; // client-side; nothing is written until 'done'
 
     while (true) {
         auto line = queue.pop();
         if (!line || *line == "cancel") {
-            sales.cancel(sale);
-            std::printf("Sale cancelled.\n");
+            std::printf("Sale cancelled.\n"); // cart discarded, no DB trace
             return 0;
         }
         if (line->empty())
@@ -169,49 +173,60 @@ int cmd_sell(App& app)
         auto words = split_words(*line);
 
         if (words[0] == "done") {
-            std::string payment = words.size() > 1 ? words[1] : "cash";
+            if (cart.empty()) {
+                std::printf("[!] Nothing scanned yet.\n");
+                continue;
+            }
+            core::SaleRequest request;
+            request.payment_code = words.size() > 1 ? words[1] : "cash";
+            for (const auto& l : cart.lines()) {
+                core::SalesService::RecordedItem item;
+                item.product_id   = l.product_id;
+                item.product_name = l.product_name;
+                item.quantity     = l.quantity;
+                item.unit_price   = l.unit_price;
+                request.items.push_back(std::move(item));
+            }
             try {
-                auto receipt = sales.complete(sale, payment);
+                auto receipt = app.backend.record_sale(request);
                 std::printf("\n=== SALE #%lld COMPLETED (%s) ===\n",
-                            static_cast<long long>(receipt.sale.id), payment.c_str());
-                print_sale_items(receipt.items);
+                            static_cast<long long>(receipt.sale.id),
+                            request.payment_code.c_str());
+                print_receipt_items(receipt.items);
                 std::printf("    %46s %10s\n", "TOTAL:",
                             fmt_money(receipt.sale.total).c_str());
             } catch (const std::exception& e) {
                 std::printf("[!] Cannot complete: %s\n", e.what());
-                continue; // stay in the sale
+                continue; // cart intact — retry with another payment or cancel
             }
             return 0;
         }
 
         if (words[0] == "list") {
-            print_sale_items(sales.items_of(sale));
-            std::printf("    TOTAL: %s\n", fmt_money(sales.total(sale)).c_str());
+            print_cart(cart);
             continue;
         }
 
         if (words[0] == "qty" && words.size() == 3) {
-            auto items = sales.items_of(sale);
             size_t idx = std::strtoul(words[1].c_str(), nullptr, 10);
             int64_t q  = std::strtoll(words[2].c_str(), nullptr, 10);
-            if (idx < 1 || idx > items.size() || q < 1) {
+            try {
+                cart.set_quantity(idx, q);
+                std::printf("    TOTAL: %s\n", fmt_money(cart.total()).c_str());
+            } catch (const std::exception&) {
                 std::printf("[!] Usage: qty <line> <count>\n");
-                continue;
             }
-            sales.set_quantity(sale, items[idx - 1].id, q);
-            std::printf("    TOTAL: %s\n", fmt_money(sales.total(sale)).c_str());
             continue;
         }
 
         if (words[0] == "remove" && words.size() == 2) {
-            auto items = sales.items_of(sale);
             size_t idx = std::strtoul(words[1].c_str(), nullptr, 10);
-            if (idx < 1 || idx > items.size()) {
+            try {
+                cart.remove(idx);
+                std::printf("    TOTAL: %s\n", fmt_money(cart.total()).c_str());
+            } catch (const std::exception&) {
                 std::printf("[!] Usage: remove <line>\n");
-                continue;
             }
-            sales.remove(sale, items[idx - 1].id);
-            std::printf("    TOTAL: %s\n", fmt_money(sales.total(sale)).c_str());
             continue;
         }
 
@@ -220,35 +235,34 @@ int cmd_sell(App& app)
             continue;
         }
 
-        auto r = sales.add(sale, *line);
-        if (r.error == core::SalesService::AddError::UnknownBarcode) {
-            if (register_product_flow(queue, app.conn, *line))
-                r = sales.add(sale, *line); // product exists now, retry
-            else
+        auto product = app.backend.lookup_product(*line);
+        if (!product) {
+            if (!register_product_flow(queue, app.backend, *line))
+                continue;
+            product = app.backend.lookup_product(*line);
+            if (!product)
                 continue;
         }
-        if (r.error == core::SalesService::AddError::NoPrice) {
+        if (!product->current_price) {
             auto p = prompt(queue, "    No price set. Price now (e.g. 3.50): ");
             auto price = p ? Money::parse(*p) : std::nullopt;
             if (!price) { std::printf("    (skipped)\n"); continue; }
-            core::CatalogService(app.conn).set_price_by_barcode(*line, *price);
-            r = sales.add(sale, *line);
-        }
-        if (r.error != core::SalesService::AddError::None) {
-            std::printf("[!] Could not add item.\n");
-            continue;
+            app.backend.set_price(*line, *price);
+            product = app.backend.lookup_product(*line);
         }
 
-        std::string size = fmt_size(r.product);
+        auto out = cart.add(*product, *line);
+
+        std::string size = fmt_size(*product);
         std::printf("  + %s%s%s  x%lld  @ %s\n",
-                    r.product.name.c_str(),
+                    product->name.c_str(),
                     size.empty() ? "" : " ", size.c_str(),
-                    static_cast<long long>(r.item.quantity),
-                    fmt_money(r.item.unit_price).c_str());
-        if (r.stock_warning)
+                    static_cast<long long>(out.line.quantity),
+                    fmt_money(out.line.unit_price).c_str());
+        if (out.stock_warning)
             std::printf("    [!] stock says %lld — selling anyway, fix with an adjustment\n",
-                        static_cast<long long>(r.product.stock_cached));
-        std::printf("    TOTAL: %s\n", fmt_money(r.running_total).c_str());
+                        static_cast<long long>(product->stock_cached));
+        std::printf("    TOTAL: %s\n", fmt_money(cart.total()).c_str());
     }
 }
 
@@ -256,8 +270,6 @@ int cmd_sell(App& app)
 
 int cmd_intake(App& app)
 {
-    core::InventoryService inventory(app.conn);
-
     std::printf("=== STOCK INTAKE ===\n"
                 "Scan/type a barcode, then enter the quantity received.\n"
                 "Type 'done' to finish.\n\n");
@@ -278,9 +290,8 @@ int cmd_intake(App& app)
             continue;
         }
 
-        core::ProductRepository products(app.conn);
-        if (!products.find_by_barcode(*line)) {
-            if (!register_product_flow(queue, app.conn, *line))
+        if (!app.backend.lookup_product(*line)) {
+            if (!register_product_flow(queue, app.backend, *line))
                 continue;
         }
 
@@ -293,7 +304,7 @@ int cmd_intake(App& app)
             continue;
         }
 
-        auto p = inventory.intake(*line, qty, app.device_id, "");
+        auto p = app.backend.intake(*line, qty, "");
         std::printf("  + %s: stock now %lld\n\n", p->name.c_str(),
                     static_cast<long long>(p->stock_cached));
     }
@@ -303,22 +314,18 @@ int cmd_intake(App& app)
 
 int cmd_product(App& app, const std::vector<std::string>& args)
 {
-    core::ProductRepository products(app.conn);
-
     if (!args.empty() && args[0] == "add") {
         InputQueue queue;
         InputSources sources(queue, nullptr); // typing only
 
         auto barcode = prompt(queue, "Barcode (empty for none): ");
         if (!barcode) return 1;
-        if (!barcode->empty() && products.find_by_barcode(*barcode)) {
+        if (!barcode->empty() && app.backend.lookup_product(*barcode)) {
             std::printf("[!] That barcode is already registered.\n");
             return 1;
         }
-        // Reuse the interactive flow when we have a barcode; otherwise a
-        // reduced prompt set for loose (barcode-less) goods.
         if (!barcode->empty())
-            return register_product_flow(queue, app.conn, *barcode) ? 0 : 1;
+            return register_product_flow(queue, app.backend, *barcode) ? 0 : 1;
 
         auto name = prompt(queue, "Name: ");
         if (!name || name->empty()) return 1;
@@ -326,20 +333,22 @@ int cmd_product(App& app, const std::vector<std::string>& args)
         if (!price_text) return 1;
         std::optional<Money> price =
             price_text->empty() ? std::nullopt : Money::parse(*price_text);
-        core::CatalogService(app.conn).register_product(*name, "", 0, "", "", price);
+        app.backend.register_product(*name, "", 0, "", "", price);
         std::printf("Registered '%s'.\n", name->c_str());
         return 0;
     }
 
     std::vector<core::Product> list;
-    if (!args.empty() && args[0] == "find" && args.size() > 1)
-        list = looks_like_barcode(args[1])
-                   ? (products.find_by_barcode(args[1])
-                          ? std::vector<core::Product>{*products.find_by_barcode(args[1])}
-                          : std::vector<core::Product>{})
-                   : products.search(args[1]);
-    else
-        list = products.list_active(); // `product list` and bare `product`
+    if (!args.empty() && args[0] == "find" && args.size() > 1) {
+        if (looks_like_barcode(args[1])) {
+            if (auto p = app.backend.lookup_product(args[1]))
+                list.push_back(*p);
+        } else {
+            list = app.backend.search_products(args[1]);
+        }
+    } else {
+        list = app.backend.search_products(""); // everything active
+    }
 
     std::printf("%-4s %-30s %-12s %10s %8s\n", "id", "name", "size", "price", "stock");
     for (const auto& p : list) {
@@ -364,7 +373,7 @@ int cmd_price(App& app, const std::vector<std::string>& args)
         std::printf("[x] Invalid price '%s' (e.g. 3.50)\n", args[2].c_str());
         return 1;
     }
-    if (!core::CatalogService(app.conn).set_price_by_barcode(args[1], *price)) {
+    if (!app.backend.set_price(args[1], *price)) {
         std::printf("[x] No product has barcode %s\n", args[1].c_str());
         return 1;
     }
@@ -376,11 +385,8 @@ int cmd_price(App& app, const std::vector<std::string>& args)
 
 int cmd_stock(App& app, const std::vector<std::string>& args)
 {
-    core::ProductRepository products(app.conn);
     bool negative_only = !args.empty() && args[0] == "--negative";
-
-    auto list = negative_only ? products.list_negative_stock()
-                              : products.list_active();
+    auto list = app.backend.stock_report(negative_only);
 
     std::printf("%-4s %-30s %8s\n", "id", "name", "stock");
     for (const auto& p : list)
@@ -389,7 +395,7 @@ int cmd_stock(App& app, const std::vector<std::string>& args)
     std::printf("(%zu product(s))\n", list.size());
 
     if (!negative_only) {
-        auto negative = products.list_negative_stock();
+        auto negative = app.backend.stock_report(true);
         if (!negative.empty())
             std::printf("[!] %zu product(s) have NEGATIVE stock — run "
                         "'scanersito stock --negative'\n", negative.size());
@@ -400,33 +406,18 @@ int cmd_stock(App& app, const std::vector<std::string>& args)
 int cmd_report(App& app, const std::vector<std::string>& args)
 {
     (void)args; // only "today" so far
-    core::SaleRepository sales(app.conn);
+    auto report = app.backend.today_report();
 
-    std::string today = core::db::iso8601_now_utc().substr(0, 10);
-    auto        list  = sales.list_completed(today);
+    std::printf("=== SALES TODAY (UTC) ===\n");
+    for (const auto& s : report.sales)
+        std::printf("  #%-4lld %s  %10s  %s\n", static_cast<long long>(s.sale_id),
+                    s.completed_at.c_str(), fmt_money(s.total).c_str(),
+                    s.payment_name.c_str());
 
-    std::map<int64_t, std::string> method_names;
-    for (const auto& pm : sales.payment_methods())
-        method_names[pm.id] = pm.name;
-
-    std::printf("=== SALES %s (UTC) ===\n", today.c_str());
-    int64_t grand_minor = 0;
-    std::map<std::string, int64_t> by_method;
-    for (const auto& s : list) {
-        std::string method = s.payment_method_id
-                                 ? method_names[*s.payment_method_id]
-                                 : "?";
-        std::printf("  #%-4lld %s  %10s  %s\n", static_cast<long long>(s.id),
-                    s.completed_at->c_str(), fmt_money(s.total).c_str(),
-                    method.c_str());
-        grand_minor += s.total.minor();
-        by_method[method] += s.total.minor();
-    }
-    std::printf("\n  %zu sale(s), total %s\n", list.size(),
-                fmt_money(Money::from_minor(grand_minor)).c_str());
-    for (const auto& [method, minor] : by_method)
-        std::printf("    %-10s %s\n", method.c_str(),
-                    fmt_money(Money::from_minor(minor)).c_str());
+    std::printf("\n  %zu sale(s), total %s\n", report.sales.size(),
+                fmt_money(report.grand_total).c_str());
+    for (const auto& [method, amount] : report.by_method)
+        std::printf("    %-10s %s\n", method.c_str(), fmt_money(amount).c_str());
     return 0;
 }
 

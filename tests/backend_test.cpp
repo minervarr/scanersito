@@ -1,0 +1,109 @@
+// Backend seam: the one interface clients talk to. LocalBackend must behave
+// exactly like the services it wraps — these tests are the contract that
+// RemoteBackend must also satisfy (they run against it later over HTTP).
+#include "harness.hpp"
+
+#include "core/backend.hpp"
+#include "core/backend_local.hpp"
+#include "core/db/database.hpp"
+#include "core/db/migrator.hpp"
+
+using namespace core;
+
+static std::unique_ptr<db::Connection> make_db()
+{
+    auto conn = db::open_sqlite(":memory:");
+    db::migrate(*conn);
+    return conn;
+}
+
+TEST(backend_info_reports_currency)
+{
+    auto conn = make_db();
+    LocalBackend backend(*conn, std::nullopt);
+    CHECK_EQ(backend.info().currency, std::string("PEN"));
+}
+
+TEST(backend_register_and_lookup_product)
+{
+    auto conn = make_db();
+    LocalBackend backend(*conn, std::nullopt);
+
+    backend.register_product("Coca-Cola", "Coca-Cola", 350, "ml",
+                             "7750049013952", Money::from_minor(350));
+
+    auto p = backend.lookup_product("7750049013952");
+    CHECK(p.has_value());
+    CHECK_EQ(p->name, std::string("Coca-Cola"));
+    CHECK_EQ(p->current_price->minor(), 350);
+    CHECK(!backend.lookup_product("0000000000000").has_value());
+}
+
+TEST(backend_set_price)
+{
+    auto conn = make_db();
+    LocalBackend backend(*conn, std::nullopt);
+    backend.register_product("Pan", "", 0, "", "22222222", std::nullopt);
+
+    CHECK(backend.set_price("22222222", Money::from_minor(50)));
+    CHECK(!backend.set_price("0000000000000", Money::from_minor(50)));
+    CHECK_EQ(backend.lookup_product("22222222")->current_price->minor(), 50);
+}
+
+TEST(backend_intake_and_stock_report)
+{
+    auto conn = make_db();
+    LocalBackend backend(*conn, std::nullopt);
+    backend.register_product("Coca-Cola", "", 350, "ml", "7750049013952",
+                             Money::from_minor(350));
+
+    auto p = backend.intake("7750049013952", 12, "delivery");
+    CHECK(p.has_value());
+    CHECK_EQ(p->stock_cached, 12);
+    CHECK(!backend.intake("0000000000000", 1, "").has_value());
+
+    CHECK_EQ(backend.stock_report(false).size(), static_cast<size_t>(1));
+    CHECK_EQ(backend.stock_report(true).size(), static_cast<size_t>(0));
+}
+
+TEST(backend_record_sale_full_flow)
+{
+    auto conn = make_db();
+    LocalBackend backend(*conn, std::nullopt);
+    backend.register_product("Coca-Cola", "", 350, "ml", "7750049013952",
+                             Money::from_minor(350));
+    backend.intake("7750049013952", 5, "");
+
+    SaleRequest req;
+    SalesService::RecordedItem item;
+    item.product_id   = backend.lookup_product("7750049013952")->id;
+    item.product_name = "Coca-Cola";
+    item.quantity     = 2;
+    item.unit_price   = Money::from_minor(350);
+    req.items.push_back(item);
+    req.payment_code = "yape";
+
+    auto receipt = backend.record_sale(req);
+    CHECK(receipt.sale.status == Sale::Status::Completed);
+    CHECK_EQ(receipt.sale.total.minor(), 700);
+    CHECK_EQ(backend.lookup_product("7750049013952")->stock_cached, 3);
+
+    auto report = backend.today_report();
+    CHECK_EQ(report.sales.size(), static_cast<size_t>(1));
+    CHECK_EQ(report.grand_total.minor(), 700);
+    CHECK_EQ(report.by_method.size(), static_cast<size_t>(1));
+    CHECK_EQ(report.by_method[0].first, std::string("Yape"));
+}
+
+TEST(backend_search_products)
+{
+    auto conn = make_db();
+    LocalBackend backend(*conn, std::nullopt);
+    backend.register_product("Coca-Cola", "", 350, "ml", "7750049013952",
+                             Money::from_minor(350));
+    backend.register_product("Galleta Soda", "Field", 140, "g", "33333333",
+                             Money::from_minor(120));
+
+    CHECK_EQ(backend.search_products("cola").size(), static_cast<size_t>(1));
+    CHECK_EQ(backend.search_products("").size(),     static_cast<size_t>(2)); // all
+}

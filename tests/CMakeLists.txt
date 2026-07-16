@@ -8,6 +8,7 @@ add_executable(scanersito_tests
     repos_test.cpp
     cart_test.cpp
     services_test.cpp
+    backend_test.cpp
 )
 target_link_libraries(scanersito_tests PRIVATE scanersito_core)
 if(MSVC)

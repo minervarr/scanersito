@@ -17,6 +17,7 @@
 
 #include "commands.hpp"
 
+#include "core/backend_local.hpp"
 #include "core/barcode.hpp"
 #include "core/db/database.hpp"
 #include "core/db/migrator.hpp"
@@ -170,7 +171,8 @@ int main(int argc, char** argv)
         core::db::migrate(*conn);
         int64_t device_id = ensure_device(*conn);
 
-        cli::App app{*conn, device_id, keyboard, pid};
+        core::LocalBackend backend(*conn, device_id);
+        cli::App app{backend, keyboard, pid};
 
         if (command == "sell")    return cli::cmd_sell(app);
         if (command == "intake")  return cli::cmd_intake(app);

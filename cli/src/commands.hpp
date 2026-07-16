@@ -1,7 +1,7 @@
 // CLI commands. Each returns a process exit code.
 #pragma once
 
-#include "core/db/database.hpp"
+#include "core/backend.hpp"
 
 #include <cstdint>
 #include <string>
@@ -9,12 +9,12 @@
 
 namespace cli {
 
-// Everything a command needs: an open, migrated database and this device.
+// Everything a command needs. Commands never see the database or the
+// network — only the Backend seam (local or remote, they can't tell).
 struct App {
-    core::db::Connection& conn;
-    int64_t               device_id;
-    bool                  keyboard_only; // --keyboard: don't open the scanner
-    uint16_t              scanner_pid;
+    core::Backend& backend;
+    bool           keyboard_only; // --keyboard: don't open the scanner
+    uint16_t       scanner_pid;
 };
 
 int cmd_sell(App& app);
