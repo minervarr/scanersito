@@ -1,0 +1,163 @@
+// Versioned schema migrations. Append-only: NEVER edit a shipped migration —
+// add a new one. Scripts stick to standard SQL so the future PostgreSQL
+// backend can run the same list (SQLite's INTEGER PRIMARY KEY autoincrement
+// behavior is the one accepted dialect quirk, noted below).
+
+#include "core/db/migrator.hpp"
+
+#include "core/db/database.hpp"
+
+namespace core::db {
+
+namespace {
+
+struct Migration {
+    int         version;
+    const char* sql; // may hold several statements, ';'-separated
+};
+
+// v1 — the full micro-market schema.
+//
+// Money: *_minor INTEGER columns hold exact minor units (céntimos); currency
+// codes are ISO 4217 text. Timestamps: ISO-8601 UTC text. Caches
+// (products.current_price_minor, products.stock_cached, sales.total_minor)
+// are always written in the same transaction as their source-of-truth rows.
+constexpr const char* V1_SCHEMA = R"SQL(
+CREATE TABLE config (
+    key   TEXT PRIMARY KEY,
+    value TEXT NOT NULL
+);
+
+CREATE TABLE devices (
+    id         INTEGER PRIMARY KEY,
+    name       TEXT NOT NULL UNIQUE,
+    role       TEXT NOT NULL CHECK (role IN ('sale_point','register','admin')),
+    created_at TEXT NOT NULL
+);
+
+CREATE TABLE products (
+    id                  INTEGER PRIMARY KEY,
+    name                TEXT NOT NULL,
+    brand               TEXT NOT NULL DEFAULT '',
+    size_value          REAL NOT NULL DEFAULT 0,
+    size_unit           TEXT NOT NULL DEFAULT '',
+    is_active           INTEGER NOT NULL DEFAULT 1,
+    current_price_minor INTEGER,          -- NULL until a price is set
+    stock_cached        INTEGER NOT NULL DEFAULT 0,
+    created_at          TEXT NOT NULL
+);
+
+CREATE TABLE product_barcodes (
+    barcode    TEXT PRIMARY KEY,          -- the scanned text itself
+    product_id INTEGER NOT NULL REFERENCES products(id),
+    symbology  TEXT NOT NULL DEFAULT '',
+    created_at TEXT NOT NULL
+);
+CREATE INDEX idx_product_barcodes_product ON product_barcodes(product_id);
+
+CREATE TABLE price_history (
+    id          INTEGER PRIMARY KEY,
+    product_id  INTEGER NOT NULL REFERENCES products(id),
+    price_minor INTEGER NOT NULL,
+    valid_from  TEXT NOT NULL
+);
+CREATE INDEX idx_price_history_product ON price_history(product_id, valid_from);
+
+CREATE TABLE payment_methods (
+    id   INTEGER PRIMARY KEY,
+    code TEXT NOT NULL UNIQUE,
+    name TEXT NOT NULL
+);
+
+CREATE TABLE sales (
+    id                INTEGER PRIMARY KEY,
+    device_id         INTEGER REFERENCES devices(id),
+    status            TEXT NOT NULL CHECK (status IN ('open','completed','cancelled')),
+    payment_method_id INTEGER REFERENCES payment_methods(id),
+    total_minor       INTEGER NOT NULL DEFAULT 0,
+    currency          TEXT NOT NULL,
+    created_at        TEXT NOT NULL,
+    completed_at      TEXT
+);
+
+CREATE TABLE sale_items (
+    id               INTEGER PRIMARY KEY,
+    sale_id          INTEGER NOT NULL REFERENCES sales(id),
+    product_id       INTEGER NOT NULL REFERENCES products(id),
+    product_name     TEXT NOT NULL,       -- snapshot: receipts never mutate
+    quantity         INTEGER NOT NULL,
+    unit_price_minor INTEGER NOT NULL,    -- snapshot of the charged price
+    line_total_minor INTEGER NOT NULL
+);
+CREATE INDEX idx_sale_items_sale ON sale_items(sale_id);
+
+CREATE TABLE stock_movements (
+    id         INTEGER PRIMARY KEY,
+    product_id INTEGER NOT NULL REFERENCES products(id),
+    delta      INTEGER NOT NULL,          -- negative = leaves the shelf
+    type       TEXT NOT NULL CHECK (type IN ('sale','intake','adjustment')),
+    sale_id    INTEGER REFERENCES sales(id),
+    device_id  INTEGER REFERENCES devices(id),
+    note       TEXT NOT NULL DEFAULT '',
+    created_at TEXT NOT NULL
+);
+CREATE INDEX idx_stock_movements_product ON stock_movements(product_id);
+CREATE INDEX idx_stock_movements_sale    ON stock_movements(sale_id);
+
+INSERT INTO payment_methods (code, name) VALUES
+    ('cash', 'Efectivo'),
+    ('yape', 'Yape'),
+    ('plin', 'Plin'),
+    ('card', 'Tarjeta'),
+    ('other', 'Otro');
+
+INSERT INTO config (key, value) VALUES ('currency', 'PEN');
+)SQL";
+
+constexpr Migration MIGRATIONS[] = {
+    { 1, V1_SCHEMA },
+};
+
+} // namespace
+
+int schema_version(Connection& conn)
+{
+    // A virgin database has no schema_migrations table at all.
+    auto exists = conn.prepare(
+        "SELECT COUNT(*) FROM sqlite_master WHERE type='table' AND name='schema_migrations'");
+    exists->step();
+    if (exists->column_int(0) == 0)
+        return 0;
+
+    auto stmt = conn.prepare("SELECT COALESCE(MAX(version), 0) FROM schema_migrations");
+    stmt->step();
+    return static_cast<int>(stmt->column_int(0));
+}
+
+void migrate(Connection& conn)
+{
+    conn.execute(
+        "CREATE TABLE IF NOT EXISTS schema_migrations ("
+        "  version    INTEGER PRIMARY KEY,"
+        "  applied_at TEXT NOT NULL)");
+
+    int current = schema_version(conn);
+
+    for (const Migration& m : MIGRATIONS) {
+        if (m.version <= current)
+            continue;
+
+        Transaction tx(conn);
+        conn.execute(m.sql);
+
+        auto record = conn.prepare(
+            "INSERT INTO schema_migrations (version, applied_at) VALUES (?, ?)");
+        record->bind_int(1, m.version);
+        record->bind_text(2, iso8601_now_utc());
+        record->step();
+
+        tx.commit();
+    }
+}
+
+} // namespace core::db

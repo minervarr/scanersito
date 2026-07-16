@@ -1,5 +1,12 @@
 # scanersito_core — pure business logic and database layer.
 # HARD RULE: zero UI dependencies, no libusb, no windows.h.
-# Header-only for now; becomes STATIC when the db layer lands.
-add_library(scanersito_core INTERFACE)
-target_include_directories(scanersito_core INTERFACE ${CMAKE_CURRENT_SOURCE_DIR}/include)
+# sqlite3 is PRIVATE: nothing outside src/db/sqlite/ may see sqlite3.h.
+add_library(scanersito_core STATIC
+    src/db/sqlite/sqlite_database.cpp
+    src/db/migrations.cpp
+)
+target_include_directories(scanersito_core PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/include)
+target_link_libraries(scanersito_core PRIVATE sqlite3)
+if(MSVC)
+    target_compile_options(scanersito_core PRIVATE /W4)
+endif()
