@@ -80,6 +80,12 @@ public:
                                           const std::string& note,
                                           std::optional<Money> cost = std::nullopt) = 0;
 
+    // Manual stock correction (recount, breakage): delta may be negative.
+    // Returns the refreshed product, nullopt if the barcode is unknown.
+    virtual std::optional<Product> adjust(const std::string& barcode,
+                                          int64_t delta,
+                                          const std::string& note) = 0;
+
     virtual SalesService::Receipt record_sale(const SaleRequest& request) = 0;
 
     virtual std::vector<Product> stock_report(bool negative_only) = 0;

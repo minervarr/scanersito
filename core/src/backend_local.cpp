@@ -43,6 +43,17 @@ std::optional<Product> LocalBackend::intake(const std::string& barcode,
                              std::move(cost));
 }
 
+std::optional<Product> LocalBackend::adjust(const std::string& barcode,
+                                            int64_t delta,
+                                            const std::string& note)
+{
+    auto product = products_.find_by_barcode(barcode);
+    if (!product)
+        return std::nullopt;
+    inventory_.adjust(product->id, delta, device_id_, note);
+    return products_.find_by_id(product->id); // refreshed stock_cached
+}
+
 SalesService::Receipt LocalBackend::record_sale(const SaleRequest& request)
 {
     try {

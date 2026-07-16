@@ -44,6 +44,9 @@ public:
                                         const std::string& note,
                                         std::optional<core::Money> cost
                                             = std::nullopt) override;
+    std::optional<core::Product> adjust(const std::string& barcode,
+                                        int64_t delta,
+                                        const std::string& note) override;
     core::SalesService::Receipt record_sale(const core::SaleRequest& request) override;
     std::vector<core::Product> stock_report(bool negative_only) override;
     std::vector<core::Product> search_products(const std::string& text) override;

@@ -30,6 +30,8 @@ public:
     std::optional<Product> intake(const std::string& barcode, int64_t quantity,
                                   const std::string& note,
                                   std::optional<Money> cost = std::nullopt) override;
+    std::optional<Product> adjust(const std::string& barcode, int64_t delta,
+                                  const std::string& note) override;
     SalesService::Receipt record_sale(const SaleRequest& request) override;
     std::vector<Product> stock_report(bool negative_only) override;
     std::vector<Product> search_products(const std::string& text) override;

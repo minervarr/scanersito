@@ -63,6 +63,11 @@ TEST(remote_backend_full_contract_over_http)
     CHECK_EQ(receipt.items.size(), static_cast<size_t>(1));
     CHECK_EQ(backend.lookup_product("7750049013952")->stock_cached, 3);
 
+    auto adjusted = backend.adjust("7750049013952", -1, "roto");
+    CHECK(adjusted.has_value());
+    CHECK_EQ(adjusted->stock_cached, 2); // 5 intake - 2 sold - 1 broken
+    CHECK(!backend.adjust("000000", 1, "").has_value());
+
     CHECK_EQ(backend.stock_report(false).size(), static_cast<size_t>(1));
     CHECK_EQ(backend.stock_report(true).size(),  static_cast<size_t>(0));
     CHECK_EQ(backend.search_products("cola").size(), static_cast<size_t>(1));

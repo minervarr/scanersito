@@ -182,6 +182,16 @@ struct ApiServer::Impl {
                      reply_json(res, product_to_json(*p));
                  }));
 
+        svr.Post("/api/adjust",
+                 guarded([](core::LocalBackend& b, const Request& req, Response& res) {
+                     json body = json::parse(req.body);
+                     auto p = b.adjust(body.at("barcode").get<std::string>(),
+                                       body.at("delta").get<int64_t>(),
+                                       body.value("note", ""));
+                     if (!p) { reply_error(res, 404, "unknown barcode"); return; }
+                     reply_json(res, product_to_json(*p));
+                 }));
+
         svr.Post("/api/sales",
                  guarded([](core::LocalBackend& b, const Request& req, Response& res) {
                      auto request = sale_request_from_json(json::parse(req.body));

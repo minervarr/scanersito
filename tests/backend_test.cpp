@@ -81,6 +81,25 @@ TEST(backend_intake_persists_cost)
     CHECK_EQ(stmt->column_int(0), 310);
 }
 
+TEST(backend_adjust_corrects_stock)
+{
+    auto conn = make_db();
+    LocalBackend backend(*conn, std::nullopt);
+    backend.register_product("Pan", "", 0, "", "22222222", Money::from_minor(50));
+    backend.intake("22222222", 10, "");
+
+    auto p = backend.adjust("22222222", -3, "recuento");
+    CHECK(p.has_value());
+    CHECK_EQ(p->stock_cached, 7);
+    CHECK(!backend.adjust("00000000", 1, "").has_value()); // unknown barcode
+
+    auto stmt = conn->prepare(
+        "SELECT delta, note FROM stock_movements WHERE type='adjustment'");
+    CHECK(stmt->step());
+    CHECK_EQ(stmt->column_int(0), -3);
+    CHECK_EQ(stmt->column_text(1), std::string("recuento"));
+}
+
 TEST(backend_record_sale_full_flow)
 {
     auto conn = make_db();

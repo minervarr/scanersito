@@ -144,6 +144,20 @@ std::optional<core::Product> RemoteBackend::intake(const std::string& barcode,
     return product_from_json(expect_ok(res, impl_->base_url, "intake"));
 }
 
+std::optional<core::Product> RemoteBackend::adjust(const std::string& barcode,
+                                                   int64_t delta,
+                                                   const std::string& note)
+{
+    auto res = impl_->client.Post(
+        "/api/adjust", impl_->auth,
+        json{ { "barcode", barcode }, { "delta", delta },
+              { "note", note } }.dump(),
+        "application/json");
+    if (res && res->status == 404)
+        return std::nullopt;
+    return product_from_json(expect_ok(res, impl_->base_url, "adjust"));
+}
+
 core::SalesService::Receipt RemoteBackend::record_sale(const core::SaleRequest& request)
 {
     auto res = impl_->client.Post("/api/sales", impl_->auth,

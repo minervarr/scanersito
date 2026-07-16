@@ -396,6 +396,31 @@ int cmd_price(App& app, const std::vector<std::string>& args)
 
 int cmd_stock(App& app, const std::vector<std::string>& args)
 {
+    // stock adjust <barcode> <delta> [note...] — recounts, breakage, theft.
+    if (!args.empty() && args[0] == "adjust") {
+        if (args.size() < 3) {
+            std::printf("Usage: scanersito stock adjust <barcode> <delta> [note]\n");
+            return 1;
+        }
+        int64_t delta = std::strtoll(args[2].c_str(), nullptr, 10);
+        if (delta == 0) {
+            std::printf("[x] Delta must be a non-zero integer (e.g. -3)\n");
+            return 1;
+        }
+        std::string note;
+        for (size_t i = 3; i < args.size(); ++i)
+            note += (note.empty() ? "" : " ") + args[i];
+
+        auto p = app.backend.adjust(args[1], delta, note);
+        if (!p) {
+            std::printf("[x] No product has barcode %s\n", args[1].c_str());
+            return 1;
+        }
+        std::printf("%s: stock now %lld\n", p->name.c_str(),
+                    static_cast<long long>(p->stock_cached));
+        return 0;
+    }
+
     bool negative_only = !args.empty() && args[0] == "--negative";
     auto list = app.backend.stock_report(negative_only);
 
