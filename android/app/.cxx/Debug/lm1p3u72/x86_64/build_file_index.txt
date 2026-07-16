@@ -1,9 +1,0 @@
-C:\Users\incxiuefb\Documents\Files\scanersito\android\CMakeLists.txt
-C:\Users\incxiuefb\Documents\Files\scanersito\core\CMakeLists.txt
-C:\Users\incxiuefb\Documents\Files\scanersito\framework\vk_canvas\core\CMakeLists.txt
-C:\Users\incxiuefb\Documents\Files\scanersito\framework\vk_canvas\first_party\img_decode_kit\core\CMakeLists.txt
-C:\Users\incxiuefb\Documents\Files\scanersito\framework\vk_canvas\first_party\vulkan_font_engine\core\CMakeLists.txt
-C:\Users\incxiuefb\Documents\Files\scanersito\framework\vk_canvas\first_party\vulkan_font_engine\third_party\freetype\CMakeLists.txt
-C:\Users\incxiuefb\Documents\Files\scanersito\framework\vk_canvas\first_party\vulkan_font_engine\third_party\msdfgen\CMakeLists.txt
-C:\Users\incxiuefb\Documents\Files\scanersito\net\CMakeLists.txt
-C:\Users\incxiuefb\Documents\Files\scanersito\third_party\sqlite3\CMakeLists.txt

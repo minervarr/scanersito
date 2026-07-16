@@ -9,4 +9,4 @@ android/build/
 android/app/build/
 android/app/src/main/assets/shaders/
 android/local.properties
-android/.cxx/
+android/**/.cxx/
