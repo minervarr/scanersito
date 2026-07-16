@@ -2,6 +2,16 @@ plugins {
   id 'com.android.application'
 }
 
+// Fonts live platform-neutrally in <repo>/assets/fonts/; the APK carries only
+// the faces the app actually uses (the full family is ~20 MB). Copied into the
+// module's generated assets (gitignored) before every build.
+tasks.register('copyScanersitoFonts', Copy) {
+    from rootProject.file('../../assets/fonts/newcomputermodern')
+    include 'NewCMSans10-Regular.otf', 'NewCMSans10-Bold.otf'
+    into 'src/main/assets/fonts'
+}
+preBuild.dependsOn 'copyScanersitoFonts'
+
 android {
     namespace "io.nava.scanersito"
 

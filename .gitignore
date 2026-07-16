@@ -7,5 +7,6 @@ build/
 # real outputs land in build/android/, covered by build/ above)
 platform/android/.gradle/
 platform/android/app/src/main/assets/shaders/
+platform/android/app/src/main/assets/fonts/
 platform/android/local.properties
 platform/android/**/.cxx/
