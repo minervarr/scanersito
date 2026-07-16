@@ -58,8 +58,7 @@ private:
     std::string status_;
     int         status_kind_ = 0; // 0 dim, 1 ok/green, 2 warn/yellow, 3 error/red
 
-    bool scanner_open_  = false;
-    bool scanner_tried_ = false; // auto-open attempted once per Sale entry
+    bool scanner_open_ = false; // poll_scanner() auto-retries while false
 
     std::vector<Hit> hits_; // rebuilt every frame by the draw code
 

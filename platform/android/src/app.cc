@@ -8,6 +8,7 @@
 #include "msdf.hh"
 #include "renderer.hh"
 
+#include "core/barcode.hpp"
 #include "core/money.hpp"
 #include "net/remote_backend.hpp"
 #include "scanner/usb_scanner.hpp"
@@ -278,7 +279,6 @@ void App::try_connect()
             save_config();
             backend_ = std::make_unique<net::RemoteBackend>(cfg_url_, cfg_token_);
             screen_  = Screen::Sale;
-            scanner_tried_ = false; // auto-try the scanner on the sale screen
             set_status("Conectado como " + name, 1);
             return;
         }
@@ -373,18 +373,40 @@ void App::poll_scanner()
     if (screen_ != Screen::Sale)
         return;
 
-    if (!scanner_tried_) {
-        scanner_tried_ = true;
-        try_open_scanner(false); // silent auto-attempt
+    // Keep trying quietly (~every 2 s) until the scanner appears, so plugging
+    // it in Just Works without tapping [USB].
+    if (!scanner_open_) {
+        static int cooldown = 0;
+        if (--cooldown <= 0) {
+            cooldown = 60; // frames @30fps
+            try_open_scanner(false);
+        }
+        return;
     }
-    if (!scanner_open_ || !g_scanner)
+    if (!g_scanner)
         return;
 
-    std::string code, error;
-    auto st = g_scanner->read_barcode(code, 5, error); // 5 ms per frame
-    if (st == scanner::ReadStatus::Ok && !code.empty())
-        submit_barcode(code);
-    else if (st == scanner::ReadStatus::Error) {
+    std::vector<uint8_t> packet;
+    std::string          error;
+    auto st = g_scanner->read_packet(packet, 5, error); // 5 ms per frame
+    if (st == scanner::ReadStatus::Ok) {
+        // Diagnostic trail: every packet, as hex, in logcat — and its size in
+        // the status strip, so "scanner sends something unexpected" is
+        // visible on the phone itself.
+        char hex[3 * 64 + 1] = {};
+        size_t n = packet.size() < 64 ? packet.size() : 64;
+        for (size_t i = 0; i < n; ++i)
+            std::snprintf(hex + i * 3, 4, "%02X ", packet[i]);
+        LOGI("usb pkt %zu bytes: %s", packet.size(), hex);
+
+        std::string code = barcode::extract_ascii(
+            packet.data(), static_cast<int>(packet.size()));
+        if (!code.empty())
+            submit_barcode(code);
+        else
+            set_status("USB: paquete de " + std::to_string(packet.size()) +
+                       " bytes sin codigo (ver logcat)", 2);
+    } else if (st == scanner::ReadStatus::Error) {
         scanner_open_ = false;
         g_scanner.reset();
         usbhost::release_device(state_);
