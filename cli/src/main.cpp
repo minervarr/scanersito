@@ -29,9 +29,13 @@
 #include "scanner/usb_scanner.hpp"
 
 #include "os/console.hpp"
+#include "os/paths.hpp"
+
+#include "core/version.hpp"
 
 #include <cctype>
 #include <chrono>
+#include <iostream>
 #include <cstdio>
 #include <cstdlib>
 #include <filesystem>
@@ -68,7 +72,8 @@ void print_usage()
         "  --local                  ignore the configured server, use the local DB\n");
 }
 
-// This CLI instance's identity in the devices table. Created on first run.
+// This CLI instance's identity in the devices table. Created on first run —
+// interactively when a human is at the terminal, silent defaults when piped.
 int64_t ensure_device(core::db::Connection& conn)
 {
     core::ConfigRepository cfg(conn);
@@ -79,11 +84,27 @@ int64_t ensure_device(core::db::Connection& conn)
             return d->id;
     }
 
+    std::string name = "caja-1";
+    auto        role = core::Device::Role::SalePoint;
+
+    if (cli::stdin_is_tty()) {
+        std::printf("First run — registering this terminal.\n"
+                    "Device name [caja-1]: ");
+        std::fflush(stdout);
+        std::string line;
+        if (std::getline(std::cin, line) && !line.empty())
+            name = line;
+        std::printf("Role: 1) sale_point  2) register  [1]: ");
+        std::fflush(stdout);
+        if (std::getline(std::cin, line) && line == "2")
+            role = core::Device::Role::Register;
+    }
+
     core::db::Transaction tx(conn);
-    int64_t id = devices.create("caja-1", core::Device::Role::SalePoint);
-    cfg.set("device_name", "caja-1");
+    int64_t id = devices.create(name, role);
+    cfg.set("device_name", name);
     tx.commit();
-    std::printf("[*] Registered this terminal as device 'caja-1' (sale point).\n");
+    std::printf("[*] Registered this terminal as device '%s'.\n", name.c_str());
     return id;
 }
 
@@ -142,7 +163,7 @@ int main(int argc, char** argv)
     cli::setup_console(); // UTF-8 output (the parser prints ✓/✗ marks)
 
     // Global options first, then the command and its arguments.
-    std::string db_path  = "scanersito.db";
+    std::string db_path; // empty = resolve the per-user default below
     bool        keyboard = false;
     bool        local    = false;
     uint16_t    pid      = scanner::UsbScanner::DEFAULT_PID;
@@ -169,6 +190,14 @@ int main(int argc, char** argv)
     }
     std::string command = args[0];
     args.erase(args.begin());
+
+    if (command == "--version" || command == "version") {
+        std::printf("scanersito %s\n", core::kVersion);
+        return 0;
+    }
+
+    if (db_path.empty())
+        db_path = cli::default_db_path();
 
     // Hardware/offline commands that don't need the database:
     if (command == "parse") {

@@ -2,7 +2,8 @@
 add_executable(scanersito
     src/main.cpp
     src/commands.cpp
-    src/os/console.cpp   # per-platform console setup (the CLI's only OS code)
+    src/os/console.cpp   # per-platform console setup + TTY detection
+    src/os/paths.cpp     # per-user data directory resolution
 )
 target_link_libraries(scanersito PRIVATE scanersito_core scanersito_scanner scanersito_net)
 if(MSVC)

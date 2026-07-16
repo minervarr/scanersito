@@ -1,5 +1,6 @@
 {
     "name": "scanersito",
+    "version": "0.3.0",
     "description": "Micro-market barcode inventory & point-of-sale",
     "architecture": "client-server",
     "interfaces": ["cli", "http-api"],

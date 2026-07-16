@@ -5,6 +5,7 @@
 
 #include "core/backend.hpp"
 #include "core/backend_local.hpp"
+#include "core/version.hpp"
 #include "core/db/database.hpp"
 #include "core/db/migrator.hpp"
 
@@ -17,11 +18,13 @@ static std::unique_ptr<db::Connection> make_db()
     return conn;
 }
 
-TEST(backend_info_reports_currency)
+TEST(backend_info_reports_currency_and_version)
 {
     auto conn = make_db();
     LocalBackend backend(*conn, std::nullopt);
     CHECK_EQ(backend.info().currency, std::string("PEN"));
+    CHECK_EQ(backend.info().version,
+             std::string("scanersito/") + core::kVersion);
 }
 
 TEST(backend_register_and_lookup_product)

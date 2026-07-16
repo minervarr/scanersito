@@ -8,4 +8,8 @@ namespace cli {
 // Windows: switches the console output code page. Elsewhere: no-op.
 void setup_console();
 
+// True when stdin is a human at a terminal (not a pipe/script) — gates
+// interactive first-run prompts so scripted use keeps silent defaults.
+bool stdin_is_tty();
+
 } // namespace cli

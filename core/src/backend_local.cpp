@@ -1,5 +1,7 @@
 #include "core/backend_local.hpp"
 
+#include "core/version.hpp"
+
 #include <map>
 
 namespace core {
@@ -8,7 +10,7 @@ BackendInfo LocalBackend::info()
 {
     BackendInfo i;
     i.name     = config_.get("device_name").value_or("local");
-    i.version  = "scanersito/0.2";
+    i.version  = std::string("scanersito/") + kVersion;
     i.currency = config_.get("currency").value_or(Money::DEFAULT_CURRENCY);
     return i;
 }
