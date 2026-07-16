@@ -1,5 +1,7 @@
 #include "core/repos/sale_repository.hpp"
 
+#include "core/util/uuid.hpp"
+
 namespace core {
 
 namespace {
@@ -50,12 +52,13 @@ int64_t SaleRepository::create(std::optional<int64_t> device_id,
                                const std::string& currency)
 {
     auto stmt = conn_.prepare(
-        "INSERT INTO sales (device_id, status, currency, created_at) "
-        "VALUES (?, 'open', ?, ?)");
+        "INSERT INTO sales (device_id, status, currency, created_at, uuid) "
+        "VALUES (?, 'open', ?, ?, ?)");
     if (device_id) stmt->bind_int(1, *device_id);
     else           stmt->bind_null(1);
     stmt->bind_text(2, currency);
     stmt->bind_text(3, db::iso8601_now_utc());
+    stmt->bind_text(4, uuid4());
     stmt->step();
     return conn_.last_insert_id();
 }

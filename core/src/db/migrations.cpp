@@ -6,6 +6,9 @@
 #include "core/db/migrator.hpp"
 
 #include "core/db/database.hpp"
+#include "core/util/uuid.hpp"
+
+#include <vector>
 
 namespace core::db {
 
@@ -13,7 +16,8 @@ namespace {
 
 struct Migration {
     int         version;
-    const char* sql; // may hold several statements, ';'-separated
+    const char* sql;                    // may hold several statements
+    void      (*post)(Connection&);     // optional C++ step (e.g. backfills)
 };
 
 // v1 — the full micro-market schema.
@@ -114,8 +118,46 @@ INSERT INTO payment_methods (code, name) VALUES
 INSERT INTO config (key, value) VALUES ('currency', 'PEN');
 )SQL";
 
+// v2 — sync groundwork: every entity that will travel between databases in
+// the offline-sync phase gets a UUID; devices get an auth token for the
+// LAN API. Unique indexes are safe before the backfill: SQLite treats NULLs
+// as distinct.
+constexpr const char* V2_SCHEMA = R"SQL(
+ALTER TABLE products        ADD COLUMN uuid TEXT;
+ALTER TABLE devices         ADD COLUMN uuid TEXT;
+ALTER TABLE sales           ADD COLUMN uuid TEXT;
+ALTER TABLE stock_movements ADD COLUMN uuid TEXT;
+ALTER TABLE devices         ADD COLUMN token TEXT;
+CREATE UNIQUE INDEX idx_products_uuid        ON products(uuid);
+CREATE UNIQUE INDEX idx_devices_uuid         ON devices(uuid);
+CREATE UNIQUE INDEX idx_sales_uuid           ON sales(uuid);
+CREATE UNIQUE INDEX idx_stock_movements_uuid ON stock_movements(uuid);
+)SQL";
+
+// Give every pre-v2 row its identity. New rows get uuids at insert time
+// (repositories); this covers databases carrying Phase 1 data.
+void v2_backfill_uuids(Connection& conn)
+{
+    for (const char* table : { "products", "devices", "sales", "stock_movements" }) {
+        auto ids = conn.prepare(std::string("SELECT id FROM ") + table +
+                                " WHERE uuid IS NULL");
+        std::vector<int64_t> pending;
+        while (ids->step())
+            pending.push_back(ids->column_int(0));
+
+        for (int64_t id : pending) {
+            auto upd = conn.prepare(std::string("UPDATE ") + table +
+                                    " SET uuid = ? WHERE id = ?");
+            upd->bind_text(1, uuid4());
+            upd->bind_int(2, id);
+            upd->step();
+        }
+    }
+}
+
 constexpr Migration MIGRATIONS[] = {
-    { 1, V1_SCHEMA },
+    { 1, V1_SCHEMA, nullptr },
+    { 2, V2_SCHEMA, &v2_backfill_uuids },
 };
 
 } // namespace
@@ -134,7 +176,7 @@ int schema_version(Connection& conn)
     return static_cast<int>(stmt->column_int(0));
 }
 
-void migrate(Connection& conn)
+void migrate(Connection& conn, int up_to_version)
 {
     conn.execute(
         "CREATE TABLE IF NOT EXISTS schema_migrations ("
@@ -144,11 +186,13 @@ void migrate(Connection& conn)
     int current = schema_version(conn);
 
     for (const Migration& m : MIGRATIONS) {
-        if (m.version <= current)
+        if (m.version <= current || m.version > up_to_version)
             continue;
 
         Transaction tx(conn);
         conn.execute(m.sql);
+        if (m.post)
+            m.post(conn);
 
         auto record = conn.prepare(
             "INSERT INTO schema_migrations (version, applied_at) VALUES (?, ?)");

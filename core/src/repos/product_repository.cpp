@@ -1,5 +1,7 @@
 #include "core/repos/product_repository.hpp"
 
+#include "core/util/uuid.hpp"
+
 namespace core {
 
 namespace {
@@ -39,13 +41,14 @@ int64_t ProductRepository::create(const std::string& name, const std::string& br
                                   double size_value, const std::string& size_unit)
 {
     auto stmt = conn_.prepare(
-        "INSERT INTO products (name, brand, size_value, size_unit, created_at) "
-        "VALUES (?, ?, ?, ?, ?)");
+        "INSERT INTO products (name, brand, size_value, size_unit, created_at, uuid) "
+        "VALUES (?, ?, ?, ?, ?, ?)");
     stmt->bind_text(1, name);
     stmt->bind_text(2, brand);
     stmt->bind_double(3, size_value);
     stmt->bind_text(4, size_unit);
     stmt->bind_text(5, db::iso8601_now_utc());
+    stmt->bind_text(6, uuid4());
     stmt->step();
     return conn_.last_insert_id();
 }

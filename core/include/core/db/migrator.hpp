@@ -15,8 +15,10 @@ class Connection;
 // Highest migration applied to this database; 0 = virgin database.
 int schema_version(Connection& conn);
 
-// Apply all pending migrations. Throws db::Error (rolling back the failing
+// Apply all pending migrations up to `up_to_version` (default: everything).
+// The cap exists so tests can build a database frozen at an old version and
+// exercise the upgrade path. Throws db::Error (rolling back the failing
 // migration) if any script fails.
-void migrate(Connection& conn);
+void migrate(Connection& conn, int up_to_version = 1 << 30);
 
 } // namespace core::db

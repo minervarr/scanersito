@@ -1,5 +1,7 @@
 #include "core/repos/device_repository.hpp"
 
+#include "core/util/uuid.hpp"
+
 namespace core {
 
 namespace {
@@ -16,10 +18,11 @@ Device::Role role_from_db(const std::string& text)
 int64_t DeviceRepository::create(const std::string& name, Device::Role role)
 {
     auto stmt = conn_.prepare(
-        "INSERT INTO devices (name, role, created_at) VALUES (?, ?, ?)");
+        "INSERT INTO devices (name, role, created_at, uuid) VALUES (?, ?, ?, ?)");
     stmt->bind_text(1, name);
     stmt->bind_text(2, to_db_string(role));
     stmt->bind_text(3, db::iso8601_now_utc());
+    stmt->bind_text(4, uuid4());
     stmt->step();
     return conn_.last_insert_id();
 }

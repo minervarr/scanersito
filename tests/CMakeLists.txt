@@ -2,6 +2,7 @@
 add_executable(scanersito_tests
     test_main.cpp
     money_test.cpp
+    uuid_test.cpp
     db_test.cpp
     migration_test.cpp
     repos_test.cpp
