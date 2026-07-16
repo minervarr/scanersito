@@ -20,13 +20,24 @@ Living TODO list. Rules for maintaining it (humans and AI assistants):
 - [x] Test suite: 49 tests green (stdlib harness, in-memory SQLite)
 - [ ] Hardware test of `sell`/`intake` with the real LS2208 (user-run)
 
-## Phase 1.5 — Hardening (do alongside Phase 2 as needed)
+## Phase 1.5 — Hardening ✅ shipped as v0.3.0 (2026-07-16)
 
-- [ ] Remove `git_wrapper.exe` from the repo history/index + .gitignore it (owner's call)
-- [ ] `report <date>` / date ranges; local-time day boundaries (currently UTC)
-- [ ] Interactive device registration (name + role) instead of auto `caja-1`
-- [ ] Product deactivation command (`product retire`), edit name/size
-- [ ] Backup story for `scanersito.db` (copy/`VACUUM INTO` on exit?)
+- [x] `git_wrapper.exe` stays tracked (owner's decision, 2026-07-16)
+- [x] `report [today|YYYY-MM-DD]` with LOCAL-time day boundaries
+- [x] Interactive device registration on first run (TTY only; scripts keep
+      silent defaults)
+- [x] `product edit <bc>` / `product retire <bc>` (retired = hidden from
+      listings, refused at sale, still resolvable by barcode; receipts keep
+      their name snapshots) — through Backend + HTTP + CLI
+- [x] `stock adjust <bc> <delta> [note]` — through Backend + HTTP + CLI
+- [x] Purchase cost per intake (migration v3, `unit_cost_minor`, NULL =
+      unknown) — core -> API -> CLI prompt -> phone COSTO field
+- [x] Backups: `VACUUM INTO` snapshot at serve startup + every 6 h,
+      `backups/` next to the DB, newest 7 kept
+- [x] Default DB in per-user data dir (legacy ./scanersito.db honored with
+      notice); `--version`; version 0.3.0 in core/manifest/APK
+- [x] Phone: change server via double-tap on device name (old device rows
+      remain server-side — cleanup is future work)
 
 ## Phase 2 — Client–Server (reprioritized ahead of the GUI, 2026-07)
 

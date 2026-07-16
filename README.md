@@ -41,14 +41,20 @@ scanersito [--db <path>] [--keyboard] [--pid <hex>] <command>
 
 sell                     interactive sale: scan items, running total,
                          'done cash|yape|plin|card', 'cancel', 'qty', 'remove'
-intake                   goods received: scan, enter quantity, stock goes up
-product [add|list|find <text>]
+intake                   goods received: scan, quantity + optional unit cost
+product [add|list|find <text>|edit <bc>|retire <bc>]
 price set <barcode> <price>
 stock [--negative]       stock report / negative-stock audit
-report today             completed sales + totals by payment method
+stock adjust <bc> <n>    manual correction (recount, breakage); n may be negative
+report [today|YYYY-MM-DD]  sales for a LOCAL calendar day, totals by payment
 listen                   raw scanner monitor (hex dump + decoded barcode)
 parse <code>             offline EAN/UPC parse (symbology, country, check digit)
+--version                print the version
 ```
+
+Without `--db`, the database lives in the per-user data dir
+(`%LOCALAPPDATA%\scanersito\` on Windows). `serve` snapshots it into a
+`backups/` folder next to it at startup and every 6 hours (newest 7 kept).
 
 `--keyboard` runs any flow without the hardware: type barcodes and press
 Enter. Unknown barcodes offer inline product registration; selling below

@@ -52,9 +52,11 @@ ALWAYS commit through the wrapper at the repo root, from the repo root:
 ## Current state (as of 2026-07)
 
 Implemented: Phase 1 (core + CLI), Phase 2a (client-server), Phase 2c
-(Android client with sale + intake modes, raw-USB scanner). Pending: offline
-sync (2b), desktop dual-display GUI (Phase 3), PostgreSQL, MCP — see
-`ROADMAP.md`.
+(Android client with sale + intake modes, raw-USB scanner), and the v0.3.0
+hardening release (purchase cost per intake, product edit/retire, stock
+adjust, local-time reports for any date, automatic backups, per-user DB
+location, `core/version.hpp`). Pending: offline sync (2b), desktop
+dual-display GUI (Phase 3), PostgreSQL, MCP — see `ROADMAP.md`.
 
 ## Architecture — the big picture
 
