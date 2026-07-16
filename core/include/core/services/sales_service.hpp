@@ -50,6 +50,7 @@ public:
     void  set_quantity(int64_t sale_id, int64_t item_id, int64_t quantity);
     void  remove(int64_t sale_id, int64_t item_id);
     Money total(int64_t sale_id) const;
+    std::vector<SaleItem> items_of(int64_t sale_id) const { return sales_.items(sale_id); }
 
     // Finalizes atomically. Throws db::Error/std::runtime_error on: unknown
     // payment code, empty sale, sale not open.

@@ -211,7 +211,9 @@ TEST(sales_item_can_be_removed_and_requantified)
 
     sales.set_quantity(sale, pan.item.id, 4);
     CHECK_EQ(sales.total(sale).minor(), 350 + 200);
+    CHECK_EQ(sales.items_of(sale).size(), static_cast<size_t>(2));
 
     sales.remove(sale, pan.item.id);
     CHECK_EQ(sales.total(sale).minor(), 350);
+    CHECK_EQ(sales.items_of(sale).size(), static_cast<size_t>(1));
 }

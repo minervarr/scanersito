@@ -1,39 +1,75 @@
 // ============================================================================
-// scanersito CLI — terminal interface.
+// scanersito CLI — terminal interface for the micro-market.
 //
-// Commands (this grows as the inventory/sales core lands):
-//   scanersito listen [--pid <hex>]   raw scan monitor: hex dump + decoded
-//                                     barcode info for every packet
-//   scanersito parse <code>           offline EAN/UPC parse, no hardware
+// Usage:
+//   scanersito [--db <path>] [--keyboard] [--pid <hex>] <command> [args]
+//
+// Commands:
+//   sell                    interactive sale: scan items, see total, complete
+//   intake                  goods received: scan items, stock goes up
+//   product [add|list|find] catalog management
+//   price set <bc> <price>  change a product's price (history is kept)
+//   stock [--negative]      stock report / negative-stock audit
+//   report today            today's completed sales, totals by payment
+//   listen [--pid <hex>]    raw scan monitor (hex dump + decoded info)
+//   parse <code>            offline EAN/UPC parse, no hardware
 // ============================================================================
 
+#include "commands.hpp"
+
 #include "core/barcode.hpp"
+#include "core/db/database.hpp"
+#include "core/db/migrator.hpp"
+#include "core/repos/config_repository.hpp"
+#include "core/repos/device_repository.hpp"
 #include "scanner/usb_scanner.hpp"
 
-#include <windows.h> // SetConsoleCtrlHandler, SetConsoleOutputCP
+#include <windows.h> // SetConsoleOutputCP
 
-#include <atomic>
 #include <cctype>
 #include <cstdio>
 #include <cstdlib>
-#include <cstring>
 #include <string>
 #include <vector>
 
 namespace {
 
-std::atomic<bool> g_stop{false};
-
-// Runs on a separate thread when the user presses Ctrl+C: raise a flag, let
-// the read loop notice it and unwind normally so USB cleanup happens.
-BOOL WINAPI ctrl_handler(DWORD type)
+void print_usage()
 {
-    if (type == CTRL_C_EVENT || type == CTRL_BREAK_EVENT || type == CTRL_CLOSE_EVENT) {
-        g_stop = true;
-        std::printf("\n[!] Ctrl+C received, shutting down...\n");
-        return TRUE;
+    std::printf(
+        "scanersito — micro-market barcode inventory & point-of-sale\n"
+        "\n"
+        "Usage: scanersito [--db <path>] [--keyboard] [--pid <hex>] <command>\n"
+        "\n"
+        "  sell                     interactive sale (scan, running total, done/cancel)\n"
+        "  intake                   register received stock by scanning\n"
+        "  product [add|list|find <text>]\n"
+        "  price set <barcode> <price>\n"
+        "  stock [--negative]\n"
+        "  report today\n"
+        "  listen                   raw scanner monitor\n"
+        "  parse <code>             offline EAN/UPC parse\n"
+        "\n"
+        "  --keyboard               don't open the USB scanner; type barcodes\n");
+}
+
+// This CLI instance's identity in the devices table. Created on first run.
+int64_t ensure_device(core::db::Connection& conn)
+{
+    core::ConfigRepository cfg(conn);
+    core::DeviceRepository devices(conn);
+
+    if (auto name = cfg.get("device_name")) {
+        if (auto d = devices.find_by_name(*name))
+            return d->id;
     }
-    return FALSE;
+
+    core::db::Transaction tx(conn);
+    int64_t id = devices.create("caja-1", core::Device::Role::SalePoint);
+    cfg.set("device_name", "caja-1");
+    tx.commit();
+    std::printf("[*] Registered this terminal as device 'caja-1' (sale point).\n");
+    return id;
 }
 
 // Pretty-print one USB transfer's payload: hex + ASCII, 16 bytes per row.
@@ -57,8 +93,6 @@ void dump_bytes(const uint8_t* data, int len)
 
 int cmd_listen(uint16_t pid)
 {
-    SetConsoleCtrlHandler(ctrl_handler, TRUE);
-
     scanner::UsbScanner dev(/*verbose=*/true);
     std::string         error;
     if (!dev.open(pid, error)) {
@@ -68,9 +102,8 @@ int cmd_listen(uint16_t pid)
 
     std::printf("[*] Waiting for scans (Ctrl+C to quit). Pull the trigger!\n\n");
 
-    while (!g_stop) {
+    while (true) {
         std::vector<uint8_t> packet;
-        // 5 s timeout so Ctrl+C stays responsive between packets.
         scanner::ReadStatus st = dev.read_packet(packet, 5000, error);
 
         if (st == scanner::ReadStatus::Ok) {
@@ -78,26 +111,13 @@ int cmd_listen(uint16_t pid)
             dump_bytes(packet.data(), static_cast<int>(packet.size()));
             barcode::parse_and_print(packet.data(), static_cast<int>(packet.size()));
         } else if (st == scanner::ReadStatus::Timeout) {
-            std::printf("."); // heartbeat so the user can tell we're alive
+            std::printf("."); // heartbeat
             std::fflush(stdout);
         } else {
             std::fprintf(stderr, "\n[x] %s Exiting.\n", error.c_str());
             return 1;
         }
     }
-
-    std::printf("[*] Cleaning up.\n");
-    return 0;
-}
-
-void print_usage()
-{
-    std::printf(
-        "scanersito — micro-market barcode inventory & point-of-sale\n"
-        "\n"
-        "Usage:\n"
-        "  scanersito listen [--pid <hex>]   raw scan monitor (default PID 1300)\n"
-        "  scanersito parse <code>           offline EAN/UPC parse\n");
 }
 
 } // namespace
@@ -106,34 +126,61 @@ int main(int argc, char** argv)
 {
     SetConsoleOutputCP(CP_UTF8); // the parser prints UTF-8 ✓/✗ marks
 
-    std::vector<std::string> args(argv + 1, argv + argc);
+    // Global options first, then the command and its arguments.
+    std::string db_path  = "scanersito.db";
+    bool        keyboard = false;
+    uint16_t    pid      = scanner::UsbScanner::DEFAULT_PID;
+
+    std::vector<std::string> args;
+    for (int i = 1; i < argc; ++i) {
+        std::string a = argv[i];
+        if (a == "--db" && i + 1 < argc)       db_path  = argv[++i];
+        else if (a == "--keyboard")            keyboard = true;
+        else if (a == "--pid" && i + 1 < argc) {
+            pid = static_cast<uint16_t>(std::strtoul(argv[++i], nullptr, 16));
+            if (pid == 0) {
+                std::fprintf(stderr, "[x] Bad --pid (expected hex, e.g. 1300)\n");
+                return 1;
+            }
+        }
+        else args.push_back(std::move(a));
+    }
+
     if (args.empty()) {
         print_usage();
         return 1;
     }
+    std::string command = args[0];
+    args.erase(args.begin());
 
-    if (args[0] == "parse") {
-        if (args.size() < 2) {
+    // Hardware/offline commands that don't need the database:
+    if (command == "parse") {
+        if (args.empty()) {
             std::fprintf(stderr, "[x] parse: missing <code>\n");
             return 1;
         }
-        barcode::parse_and_print_code(args[1]);
+        barcode::parse_and_print_code(args[0]);
         return 0;
     }
-
-    if (args[0] == "listen") {
-        uint16_t pid = scanner::UsbScanner::DEFAULT_PID;
-        for (size_t i = 1; i < args.size(); ++i) {
-            if (args[i] == "--pid" && i + 1 < args.size()) {
-                pid = static_cast<uint16_t>(std::strtoul(args[++i].c_str(), nullptr, 16));
-                if (pid == 0) {
-                    std::fprintf(stderr, "[x] Bad --pid '%s' (expected hex, e.g. 1300)\n",
-                                 args[i].c_str());
-                    return 1;
-                }
-            }
-        }
+    if (command == "listen")
         return cmd_listen(pid);
+
+    try {
+        auto conn = core::db::open_sqlite(db_path);
+        core::db::migrate(*conn);
+        int64_t device_id = ensure_device(*conn);
+
+        cli::App app{*conn, device_id, keyboard, pid};
+
+        if (command == "sell")    return cli::cmd_sell(app);
+        if (command == "intake")  return cli::cmd_intake(app);
+        if (command == "product") return cli::cmd_product(app, args);
+        if (command == "price")   return cli::cmd_price(app, args);
+        if (command == "stock")   return cli::cmd_stock(app, args);
+        if (command == "report")  return cli::cmd_report(app, args);
+    } catch (const std::exception& e) {
+        std::fprintf(stderr, "[x] %s\n", e.what());
+        return 1;
     }
 
     print_usage();
