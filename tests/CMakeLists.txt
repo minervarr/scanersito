@@ -5,6 +5,7 @@ add_executable(scanersito_tests
     uuid_test.cpp
     db_test.cpp
     migration_test.cpp
+    backup_test.cpp
     repos_test.cpp
     cart_test.cpp
     services_test.cpp

@@ -18,6 +18,7 @@
 #include "commands.hpp"
 
 #include "core/backend_local.hpp"
+#include "core/db/backup.hpp"
 #include "net/api_server.hpp"
 #include "net/remote_backend.hpp"
 #include "core/barcode.hpp"
@@ -30,10 +31,13 @@
 #include "os/console.hpp"
 
 #include <cctype>
+#include <chrono>
 #include <cstdio>
 #include <cstdlib>
+#include <filesystem>
 #include <memory>
 #include <string>
+#include <thread>
 #include <vector>
 
 namespace {
@@ -190,6 +194,26 @@ int main(int argc, char** argv)
 
             core::ConfigRepository cfg(*conn);
             std::string name = cfg.get("device_name").value_or("scanersito-server");
+
+            // Automatic snapshots: one now, then every 6 h, kept next to the
+            // DB in backups/ (newest 7). The thread uses its own connection.
+            if (db_path != ":memory:") {
+                std::string backup_dir =
+                    (std::filesystem::path(db_path).parent_path() / "backups").string();
+                try {
+                    std::string made = core::db::backup_now(db_path, backup_dir);
+                    std::printf("[*] Backup: %s\n", made.c_str());
+                } catch (const std::exception& e) {
+                    std::fprintf(stderr, "[!] Backup failed: %s\n", e.what());
+                }
+                std::thread([db_path, backup_dir] {
+                    for (;;) {
+                        std::this_thread::sleep_for(std::chrono::hours(6));
+                        try { core::db::backup_now(db_path, backup_dir); }
+                        catch (...) {} // next cycle retries; serving continues
+                    }
+                }).detach();
+            }
 
             std::printf("[*] scanersito server '%s'\n"
                         "[*] Database: %s\n"

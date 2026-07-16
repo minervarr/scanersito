@@ -4,6 +4,7 @@
 add_library(scanersito_core STATIC
     src/db/sqlite/sqlite_database.cpp
     src/db/migrations.cpp
+    src/db/backup.cpp
     src/repos/config_repository.cpp
     src/repos/device_repository.cpp
     src/repos/product_repository.cpp
