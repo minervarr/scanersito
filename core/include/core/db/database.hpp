@@ -18,6 +18,7 @@
 #include <memory>
 #include <stdexcept>
 #include <string>
+#include <utility>
 
 namespace core::db {
 
@@ -91,5 +92,14 @@ std::unique_ptr<Connection> open_sqlite(const std::string& path);
 // format used everywhere in the schema, produced app-side so it is engine-
 // independent.
 std::string iso8601_now_utc();
+
+// The UTC timestamp range [first, second) covering one LOCAL calendar day
+// ("YYYY-MM-DD"; "" = today). Local = this process's timezone — the shop's.
+// This is what makes a 9pm Peru sale land on TODAY's report instead of
+// tomorrow's (timestamps are stored as UTC).
+std::pair<std::string, std::string> local_day_utc_range(const std::string& local_date);
+
+// The local calendar date ("YYYY-MM-DD") for labeling reports; "" -> today.
+std::string local_date_or_today(const std::string& local_date);
 
 } // namespace core::db

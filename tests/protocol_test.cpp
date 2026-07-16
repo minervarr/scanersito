@@ -122,10 +122,14 @@ TEST(api_full_sale_flow_over_http)
     auto stock = c.Get("/api/products/by-barcode/7750049013952", auth(token));
     CHECK_EQ(json::parse(stock->body)["stock_cached"].get<int64_t>(), 3);
 
-    auto report = c.Get("/api/reports/today", auth(token));
+    auto report = c.Get("/api/reports/day", auth(token));
     CHECK(report && report->status == 200);
     auto r = json::parse(report->body);
     CHECK_EQ(r["grand_total_minor"].get<int64_t>(), 700);
+
+    auto past = c.Get("/api/reports/day?date=1999-01-01", auth(token));
+    CHECK(past && past->status == 200);
+    CHECK_EQ(json::parse(past->body)["sales"].size(), static_cast<size_t>(0));
 
     auto bad = c.Post("/api/sales", auth(token),
                       json{{"payment_code", "bitcoin"},

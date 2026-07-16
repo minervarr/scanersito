@@ -49,6 +49,7 @@ struct DailyReport {
         Money       total;
         std::string payment_name;
     };
+    std::string                                date; // local "YYYY-MM-DD"
     std::vector<Line>                          sales;
     Money                                      grand_total;
     std::vector<std::pair<std::string, Money>> by_method;
@@ -103,7 +104,8 @@ public:
     // Empty text = every active product.
     virtual std::vector<Product> search_products(const std::string& text) = 0;
 
-    virtual DailyReport today_report() = 0;
+    // Sales for one LOCAL calendar day (shop's clock); "" = today.
+    virtual DailyReport report(const std::string& local_date) = 0;
 };
 
 } // namespace core

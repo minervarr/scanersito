@@ -150,4 +150,69 @@ std::string iso8601_now_utc()
     return buf;
 }
 
+namespace {
+
+std::tm local_now_tm()
+{
+    std::time_t now = std::time(nullptr);
+    std::tm     local{};
+#ifdef _WIN32
+    localtime_s(&local, &now);
+#else
+    localtime_r(&now, &local);
+#endif
+    return local;
+}
+
+std::string utc_iso_from_time(std::time_t t)
+{
+    std::tm utc{};
+#ifdef _WIN32
+    gmtime_s(&utc, &t);
+#else
+    gmtime_r(&t, &utc);
+#endif
+    char buf[32];
+    std::strftime(buf, sizeof(buf), "%Y-%m-%dT%H:%M:%SZ", &utc);
+    return buf;
+}
+
+} // namespace
+
+std::string local_date_or_today(const std::string& local_date)
+{
+    if (!local_date.empty())
+        return local_date;
+    std::tm local = local_now_tm();
+    char buf[16];
+    std::strftime(buf, sizeof(buf), "%Y-%m-%d", &local);
+    return buf;
+}
+
+std::pair<std::string, std::string> local_day_utc_range(const std::string& local_date)
+{
+    std::string date = local_date_or_today(local_date);
+    if (date.size() != 10 || date[4] != '-' || date[7] != '-')
+        throw Error("bad date '" + date + "' (expected YYYY-MM-DD)");
+
+    // Midnight LOCAL at the start of the day and of the next day; mktime
+    // normalizes out-of-range fields (Jan 32nd -> Feb 1st) and applies the
+    // local timezone, giving correct UTC instants even across DST edges.
+    std::tm start{};
+    start.tm_year  = std::atoi(date.substr(0, 4).c_str()) - 1900;
+    start.tm_mon   = std::atoi(date.substr(5, 2).c_str()) - 1;
+    start.tm_mday  = std::atoi(date.substr(8, 2).c_str());
+    start.tm_isdst = -1;
+
+    std::tm next  = start;
+    next.tm_mday += 1;
+
+    std::time_t from = std::mktime(&start);
+    std::time_t to   = std::mktime(&next);
+    if (from == -1 || to == -1)
+        throw Error("unrepresentable date '" + date + "'");
+
+    return { utc_iso_from_time(from), utc_iso_from_time(to) };
+}
+
 } // namespace core::db

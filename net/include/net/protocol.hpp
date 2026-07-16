@@ -154,6 +154,7 @@ inline json report_to_json(const core::DailyReport& r)
         by_method.push_back(json{ { "name", name },
                                   { "total_minor", amount.minor() } });
     return json{
+        { "date", r.date },
         { "sales", sales },
         { "grand_total_minor", r.grand_total.minor() },
         { "currency", r.grand_total.currency() },
@@ -164,6 +165,7 @@ inline json report_to_json(const core::DailyReport& r)
 inline core::DailyReport report_from_json(const json& j)
 {
     core::DailyReport r;
+    r.date = j.value("date", "");
     std::string cur = j.value("currency", core::Money::DEFAULT_CURRENCY);
     for (const json& s : j.at("sales")) {
         core::DailyReport::Line line;

@@ -154,12 +154,15 @@ void SaleRepository::cancel(int64_t sale_id)
     stmt->step();
 }
 
-std::vector<Sale> SaleRepository::list_completed(const std::string& day) const
+std::vector<Sale> SaleRepository::list_completed_between(
+    const std::string& from_utc, const std::string& to_utc) const
 {
     auto stmt = conn_.prepare(std::string("SELECT ") + SALE_COLUMNS +
                               " FROM sales WHERE status = 'completed' AND "
-                              "completed_at LIKE ? ORDER BY completed_at");
-    stmt->bind_text(1, day + "%");
+                              "completed_at >= ? AND completed_at < ? "
+                              "ORDER BY completed_at");
+    stmt->bind_text(1, from_utc);
+    stmt->bind_text(2, to_utc);
 
     std::vector<Sale> out;
     while (stmt->step())

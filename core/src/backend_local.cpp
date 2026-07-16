@@ -95,20 +95,21 @@ std::vector<Product> LocalBackend::search_products(const std::string& text)
     return text.empty() ? products_.list_active() : products_.search(text);
 }
 
-DailyReport LocalBackend::today_report()
+DailyReport LocalBackend::report(const std::string& local_date)
 {
-    std::string today = db::iso8601_now_utc().substr(0, 10);
-    std::string cur   = info().currency;
+    auto [from, to] = db::local_day_utc_range(local_date);
+    std::string cur = info().currency;
 
     std::map<int64_t, std::string> method_names;
     for (const auto& pm : sales_repo_.payment_methods())
         method_names[pm.id] = pm.name;
 
     DailyReport report;
+    report.date = db::local_date_or_today(local_date);
     int64_t grand = 0;
     std::map<std::string, int64_t> by_method;
 
-    for (const Sale& s : sales_repo_.list_completed(today)) {
+    for (const Sale& s : sales_repo_.list_completed_between(from, to)) {
         DailyReport::Line line;
         line.sale_id      = s.id;
         line.completed_at = s.completed_at.value_or("");

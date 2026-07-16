@@ -499,10 +499,18 @@ int cmd_stock(App& app, const std::vector<std::string>& args)
 
 int cmd_report(App& app, const std::vector<std::string>& args)
 {
-    (void)args; // only "today" so far
-    auto report = app.backend.today_report();
+    // report [today|YYYY-MM-DD] — local (shop) day boundaries.
+    std::string date;
+    if (!args.empty() && args[0] != "today") {
+        date = args[0];
+        if (date.size() != 10 || date[4] != '-' || date[7] != '-') {
+            std::printf("Usage: scanersito report [today|YYYY-MM-DD]\n");
+            return 1;
+        }
+    }
+    auto report = app.backend.report(date);
 
-    std::printf("=== SALES TODAY (UTC) ===\n");
+    std::printf("=== SALES %s ===\n", report.date.c_str());
     for (const auto& s : report.sales)
         std::printf("  #%-4lld %s  %10s  %s\n", static_cast<long long>(s.sale_id),
                     s.completed_at.c_str(), fmt_money(s.total).c_str(),

@@ -85,6 +85,27 @@ TEST(db_transaction_rolls_back_when_not_committed)
     CHECK_EQ(count_rows(*conn, "t"), 0);
 }
 
+TEST(db_local_day_range_covers_now)
+{
+    // "" = today in SERVER-LOCAL time. The UTC range must contain "now"
+    // and span exactly 24 hours (the old UTC-prefix filter put late-evening
+    // Peru sales on tomorrow's report).
+    auto [from, to] = local_day_utc_range("");
+    std::string now = iso8601_now_utc();
+    CHECK(from <= now && now < to);
+    CHECK_EQ(from.size(), static_cast<size_t>(20)); // ISO-8601 Z form
+    CHECK_EQ(to.size(),   static_cast<size_t>(20));
+    CHECK(from < to);
+}
+
+TEST(db_local_day_range_for_explicit_date)
+{
+    auto [from, to] = local_day_utc_range("2026-01-15");
+    auto [from2, _] = local_day_utc_range("2026-01-16");
+    CHECK(from < to);
+    CHECK_EQ(to, from2); // consecutive days tile perfectly
+}
+
 TEST(db_enforces_foreign_keys)
 {
     // The SQLite backend must turn foreign_keys ON at open (off by default!).

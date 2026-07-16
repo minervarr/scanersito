@@ -34,8 +34,10 @@ public:
     void complete(int64_t sale_id, int64_t payment_method_id, const Money& total);
     void cancel(int64_t sale_id);
 
-    // Completed sales whose completed_at falls on the given "YYYY-MM-DD" day.
-    std::vector<Sale> list_completed(const std::string& day) const;
+    // Completed sales with from_utc <= completed_at < to_utc. Pair the range
+    // with db::local_day_utc_range so day boundaries follow the shop's clock.
+    std::vector<Sale> list_completed_between(const std::string& from_utc,
+                                             const std::string& to_utc) const;
 
     std::optional<PaymentMethod> payment_method_by_code(const std::string& code) const;
     std::vector<PaymentMethod>   payment_methods() const;

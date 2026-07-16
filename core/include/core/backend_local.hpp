@@ -39,7 +39,7 @@ public:
     SalesService::Receipt record_sale(const SaleRequest& request) override;
     std::vector<Product> stock_report(bool negative_only) override;
     std::vector<Product> search_products(const std::string& text) override;
-    DailyReport today_report() override;
+    DailyReport report(const std::string& local_date) override;
 
 private:
     db::Connection&        conn_;

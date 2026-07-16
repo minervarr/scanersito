@@ -72,9 +72,10 @@ TEST(remote_backend_full_contract_over_http)
     CHECK_EQ(backend.stock_report(true).size(),  static_cast<size_t>(0));
     CHECK_EQ(backend.search_products("cola").size(), static_cast<size_t>(1));
 
-    auto report = backend.today_report();
+    auto report = backend.report("");
     CHECK_EQ(report.grand_total.minor(), 800);
     CHECK_EQ(report.by_method[0].first, std::string("Yape"));
+    CHECK_EQ(backend.report("1999-01-01").sales.size(), static_cast<size_t>(0));
 
     // Edit + retire over the wire.
     CHECK(backend.update_product("7750049013952", "Coca-Cola 350ml",

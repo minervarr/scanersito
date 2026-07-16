@@ -215,11 +215,13 @@ std::vector<core::Product> RemoteBackend::search_products(const std::string& tex
     return out;
 }
 
-core::DailyReport RemoteBackend::today_report()
+core::DailyReport RemoteBackend::report(const std::string& local_date)
 {
-    return report_from_json(expect_ok(
-        impl_->client.Get("/api/reports/today", impl_->auth),
-        impl_->base_url, "report"));
+    std::string path = "/api/reports/day";
+    if (!local_date.empty())
+        path += "?date=" + local_date;
+    return report_from_json(expect_ok(impl_->client.Get(path, impl_->auth),
+                                      impl_->base_url, "report"));
 }
 
 } // namespace net

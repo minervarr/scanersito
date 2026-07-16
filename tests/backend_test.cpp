@@ -122,11 +122,16 @@ TEST(backend_record_sale_full_flow)
     CHECK_EQ(receipt.sale.total.minor(), 700);
     CHECK_EQ(backend.lookup_product("7750049013952")->stock_cached, 3);
 
-    auto report = backend.today_report();
+    auto report = backend.report(""); // "" = today, server-local
     CHECK_EQ(report.sales.size(), static_cast<size_t>(1));
     CHECK_EQ(report.grand_total.minor(), 700);
     CHECK_EQ(report.by_method.size(), static_cast<size_t>(1));
     CHECK_EQ(report.by_method[0].first, std::string("Yape"));
+    CHECK_EQ(report.date.size(), static_cast<size_t>(10)); // YYYY-MM-DD
+
+    auto past = backend.report("1999-01-01");
+    CHECK_EQ(past.sales.size(), static_cast<size_t>(0));
+    CHECK_EQ(past.date, std::string("1999-01-01"));
 }
 
 TEST(backend_update_product_keeps_old_receipts)

@@ -230,7 +230,7 @@ TEST(sale_cancel_marks_status)
     CHECK(sales.find(sale_id)->status == Sale::Status::Cancelled);
 }
 
-TEST(sale_list_completed_by_day)
+TEST(sale_list_completed_between)
 {
     auto conn = make_db();
     SaleRepository sales(*conn);
@@ -240,9 +240,13 @@ TEST(sale_list_completed_by_day)
     sales.complete(s1, cash->id, Money::from_minor(100));
     sales.create(std::nullopt, "PEN"); // stays open — must not appear
 
-    std::string today = db::iso8601_now_utc().substr(0, 10);
-    CHECK_EQ(sales.list_completed(today).size(), static_cast<size_t>(1));
-    CHECK_EQ(sales.list_completed("1999-01-01").size(), static_cast<size_t>(0));
+    auto [from, to] = db::local_day_utc_range("");
+    CHECK_EQ(sales.list_completed_between(from, to).size(),
+             static_cast<size_t>(1));
+
+    auto [f2, t2] = db::local_day_utc_range("1999-01-01");
+    CHECK_EQ(sales.list_completed_between(f2, t2).size(),
+             static_cast<size_t>(0));
 }
 
 // ---- stock ------------------------------------------------------------------

@@ -228,9 +228,10 @@ struct ApiServer::Impl {
                     reply_json(res, out);
                 }));
 
-        svr.Get("/api/reports/today",
-                guarded([](core::LocalBackend& b, const Request&, Response& res) {
-                    reply_json(res, report_to_json(b.today_report()));
+        svr.Get("/api/reports/day",
+                guarded([](core::LocalBackend& b, const Request& req, Response& res) {
+                    reply_json(res, report_to_json(
+                        b.report(req.get_param_value("date"))));
                 }));
     }
 };

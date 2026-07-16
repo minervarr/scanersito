@@ -54,7 +54,7 @@ public:
     core::SalesService::Receipt record_sale(const core::SaleRequest& request) override;
     std::vector<core::Product> stock_report(bool negative_only) override;
     std::vector<core::Product> search_products(const std::string& text) override;
-    core::DailyReport today_report() override;
+    core::DailyReport report(const std::string& local_date) override;
 
 private:
     struct Impl;
