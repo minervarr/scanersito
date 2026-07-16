@@ -10,14 +10,18 @@ track.
 
 ## Current state (as of 2026-07)
 
-A single-file C++17 CLI (`main.cpp` + `barcode.hpp`) that:
-- Talks raw USB to a **Zebra LS2208** scanner (VID 0x05E0, PID 0x1300) via
-  libusb-1.0. The scanner is in "IBM Hand-held USB with Full Disable" (OPOS)
-  mode, rebound to the libusbK driver with Zadig — it is NOT a HID keyboard.
-- Decodes EAN/UPC barcodes offline (`barcode.hpp`: symbology, GS1 country,
-  check digit) and prints them. No database, no inventory, no UI yet.
-- Builds with CMake (libusb fetched via FetchContent from libusb-cmake).
-  Windows-only today (`build.bat` / `build_msvc.ps1`).
+Phase 1 (core + CLI) is implemented:
+- Monorepo: `core/` (Money, domain entities, db driver interface + SQLite
+  backend + migrator, repositories, services), `scanner/` (Zebra LS2208 raw
+  USB via libusb — VID 0x05E0 PID 0x1300, OPOS mode + libusbK/Zadig, NOT a
+  HID keyboard), `cli/` (the `scanersito` executable), `tests/` (stdlib
+  harness, in-memory SQLite), `third_party/sqlite3/` (vendored amalgamation).
+- Working CLI: `sell`, `intake`, `product`, `price set`, `stock
+  [--negative]`, `report today`, `listen`, `parse`. `--keyboard` works
+  without hardware. Schema v1 as designed (ledger, price history, snapshots,
+  devices, payment methods). See the plan in
+  `docs/superpowers/specs/` / `~/.claude/plans/` history.
+- Not yet: GUI, MCP, client-server split, PostgreSQL backend.
 
 ## Product vision
 
