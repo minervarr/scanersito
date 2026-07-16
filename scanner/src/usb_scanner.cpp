@@ -216,6 +216,13 @@ bool UsbScanner::setup_open_device(Impl& im, libusb_device* dev,
 
     // 5) Claim the interface — "this program owns interface N now"; required
     //    before any I/O on its endpoints.
+    //
+    //    The scanner is HID-class underneath, so on Linux/Android the usbhid
+    //    kernel driver grabs it at plug-in and a bare claim returns BUSY.
+    //    Auto-detach makes libusb detach that driver for the claim and
+    //    reattach it on release. No-op on Windows (Zadig already replaced
+    //    the driver there) — safe to request unconditionally.
+    libusb_set_auto_detach_kernel_driver(im.handle, 1);
     rc = libusb_claim_interface(im.handle, im.iface_num);
     if (rc != LIBUSB_SUCCESS) {
         int failed_iface = im.iface_num;

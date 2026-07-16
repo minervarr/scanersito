@@ -11,9 +11,13 @@
     <application
         android:label="scanersito"
         android:usesCleartextTraffic="true">
+        <!-- singleTask: the USB_DEVICE_ATTACHED intent below must reach the
+             RUNNING instance — the default launch mode restarts the activity
+             when the scanner is plugged in (looks like the app closing). -->
         <activity
             android:name="android.app.NativeActivity"
             android:configChanges="orientation|screenSize|keyboardHidden"
+            android:launchMode="singleTask"
             android:label="scanersito">
             <meta-data
                 android:name="android.app.lib_name"
