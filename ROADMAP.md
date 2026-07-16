@@ -111,8 +111,13 @@ Notes banked: engine = vulkan_canvas_engine (Vk_Canvas_Lb_LAW), Windows path
 confirmed working by owner, Vulkan SDK installed on dev PC, submodule will
 live under `framework/`; engine has no input system (host owns event loop).
 
-- [ ] Add Vk_Canvas_Lb_LAW as git submodule; extract build config + init code
-      only (Hybrid Strategy — no demo UI copy-paste)
+- [x] Add Vk_Canvas_Lb_LAW as git submodule (done in Phase 2c)
+- [x] SPIKE PASSED (2026-07-16): one process drives TWO windows with TWO
+      Renderers at 60fps each (`gui/spike/two_window_spike.cc`, self-
+      verifying: prints SPIKE OK after 200 frames/window). Engine core has
+      no global state — dual-display = two Renderer instances, one shared
+      list model. `gui/` target now builds in the desktop build (needs
+      Vulkan SDK for slangc).
 - [ ] Design doc: window/renderer architecture, widget model, event loop
 - [ ] `framework/`: minimal widget set needed by the POS (text, list, panel)
 - [ ] `gui/`: salesman window — sale list + actions (done/cancel/qty/remove)

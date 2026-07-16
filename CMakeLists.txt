@@ -25,3 +25,9 @@ add_subdirectory(net)
 add_subdirectory(scanner)
 add_subdirectory(cli)
 add_subdirectory(tests)
+
+# Desktop GUI (vk_canvas engine) — needs the Vulkan SDK (slangc); Win32 host
+# only so far. Linux joins when the engine grows its Wayland backend.
+if(WIN32)
+    add_subdirectory(gui)
+endif()
