@@ -1,52 +1,52 @@
 #include "app.hh"
 
+#include "usb_host.hh"
+
 #include "android_platform.hh" // engine seam impls (from the submodule)
 #include "canvas.hh"
-#include "font.hh"             // curve font (FreeType) — fallback text path
-#include "msdf.hh"             // MSDF atlas font — the quality text path
+#include "font.hh"
+#include "msdf.hh"
 #include "renderer.hh"
 
-#include "core/backend.hpp"
 #include "core/money.hpp"
 #include "net/remote_backend.hpp"
+#include "scanner/usb_scanner.hpp"
 
+#include <android/input.h>
+#include <android/keycodes.h>
 #include <android/log.h>
 #include <android/native_window.h>
 
 #include <dlfcn.h>
 
-#include <memory>
-#include <string>
-#include <vector>
+#include <cstdio>
+#include <fstream>
 
 #define LOG_TAG "scanersito"
 #define LOGI(...) __android_log_print(ANDROID_LOG_INFO,  LOG_TAG, __VA_ARGS__)
 #define LOGE(...) __android_log_print(ANDROID_LOG_ERROR, LOG_TAG, __VA_ARGS__)
 
-// Platform seam objects must outlive the Renderer that references them.
+// ── rendering globals (must outlive the Renderer that references them) ──────
 static AndroidSurfaceProvider* g_surface  = nullptr;
 static AndroidAssetReader*     g_assets   = nullptr;
 static Renderer*               g_renderer = nullptr;
 static std::vector<float>      g_curves;
 static std::vector<float>      g_msdf_quads;
 
-// Fonts persist across window recreations (app switch): metrics stay valid,
-// only the GPU atlas upload must be redone per Renderer (see init_fonts).
-static Font     g_font;            // curve path: real vector glyphs
+static Font     g_font;
 static bool     g_font_ok = false;
-static MsdfFont g_msdf;            // atlas path: crisp text at any size
+static MsdfFont g_msdf;
 static bool     g_msdf_ok = false;
 
 static constexpr const char* kFontRegular = "fonts/NewCMSans10-Regular.otf";
 static constexpr const char* kFontBold    = "fonts/NewCMSans10-Bold.otf";
 
-// The connect screen (next milestone) creates the LAN client with this.
-// Living here now proves the whole client stack — core, httplib, json —
-// compiles and links for Android.
-std::unique_ptr<core::Backend> make_remote_backend(const std::string& url,
-                                                   const std::string& token)
+// The LS2208 over USB OTG, driven with the SAME UsbScanner as the PC.
+static std::unique_ptr<scanner::UsbScanner> g_scanner;
+
+static std::string fmt_money(const core::Money& m)
 {
-    return std::make_unique<net::RemoteBackend>(url, token);
+    return "S/ " + m.to_string();
 }
 
 // Pin the window to 30fps (FIXED_SOURCE, seamless-only) so LTPO displays
@@ -57,19 +57,19 @@ static void pin_frame_rate(ANativeWindow* window)
     auto fn_ex = reinterpret_cast<WithStrategyFn>(
         dlsym(RTLD_DEFAULT, "ANativeWindow_setFrameRateWithChangeStrategy"));
     if (fn_ex) {
-        fn_ex(window, 30.0f, /*FIXED_SOURCE*/ 1, /*ONLY_IF_SEAMLESS*/ 0);
+        fn_ex(window, 30.0f, 1, 0);
         return;
     }
     using SetFrameRateFn = int32_t (*)(ANativeWindow*, float, int8_t);
     auto fn = reinterpret_cast<SetFrameRateFn>(
         dlsym(RTLD_DEFAULT, "ANativeWindow_setFrameRate"));
     if (fn)
-        fn(window, 30.0f, /*FIXED_SOURCE*/ 1);
+        fn(window, 30.0f, 1);
 }
 
 // Build (or re-hydrate) the fonts and hand the MSDF atlas to the renderer.
-// First launch bakes the atlas from the OTFs (FreeType + msdfgen) and caches
-// it in the app's private data dir; later launches load the cache in ms.
+// First launch bakes the atlas from the OTFs and caches it in the app's
+// private dir; later launches load the cache in milliseconds.
 static void init_fonts(android_app* state)
 {
     if (!g_font_ok) {
@@ -77,7 +77,7 @@ static void init_fonts(android_app* state)
         if (g_assets->read(kFontRegular, bytes))
             g_font_ok = g_font.loadFromMemory(bytes.data(), bytes.size());
         if (!g_font_ok)
-            LOGE("curve font load failed (%s) — using stroke fallback", kFontRegular);
+            LOGE("curve font load failed (%s) — stroke fallback", kFontRegular);
     }
 
     std::string cache = std::string(state->activity->internalDataPath) +
@@ -87,40 +87,49 @@ static void init_fonts(android_app* state)
         if (g_msdf.generate(*g_assets, kFontRegular, cache.c_str())) {
             bool added = false;
             if (!g_msdf.hasStyle(FontStyle::Bold)) {
-                g_msdf.ensureAtlasLoaded(cache.c_str()); // no-op after a fresh bake
+                g_msdf.ensureAtlasLoaded(cache.c_str());
                 added = g_msdf.addStyle(*g_assets, kFontBold, FontStyle::Bold);
             }
             if (added)
                 g_msdf.saveCache(cache.c_str());
         } else {
-            LOGE("MSDF atlas generation failed — text stays on the curve path");
+            LOGE("MSDF atlas generation failed — curve text only");
         }
     } else {
-        // Window was recreated: metrics survived, but the CPU pixels were
-        // released after the previous upload — re-read them for initMsdf.
         g_msdf.ensureAtlasLoaded(cache.c_str());
     }
 
     g_msdf_ok = g_msdf.valid() && g_msdf.atlasResident();
     if (g_msdf_ok) {
         g_renderer->initMsdf(g_msdf);
-        g_msdf.releaseAtlasPixels(); // ~MBs; the GPU has it now
-        // If the pipeline didn't come up (e.g. missing msdf shaders), keep
-        // text on the curve path instead of routing it into a dead end.
+        g_msdf.releaseAtlasPixels();
         g_msdf_ok = g_renderer->msdfReady();
         LOGI("MSDF atlas %s (%ux%u)", g_msdf_ok ? "ready" : "UNAVAILABLE",
              g_msdf.atlasW(), g_msdf.atlasH());
     }
 }
 
+// ── App ─────────────────────────────────────────────────────────────────────
+
 App::App(android_app* state) : state_(state)
 {
-    state_->userData = this;
-    state_->onAppCmd = handle_cmd;
+    state_->userData     = this;
+    state_->onAppCmd     = handle_cmd;
+    state_->onInputEvent = handle_input;
+
+    if (load_config()) {
+        backend_ = std::make_unique<net::RemoteBackend>(cfg_url_, cfg_token_);
+        screen_  = Screen::Sale;
+        set_status("Conectado a " + cfg_url_ + " como " + cfg_name_, 0);
+    } else {
+        set_status("Ingresa la IP del servidor", 0);
+    }
 }
 
 App::~App()
 {
+    g_scanner.reset();
+    usbhost::release_device(state_);
     destroy_vulkan();
 }
 
@@ -134,18 +143,442 @@ void App::run()
             if (source) source->process(state_, source);
             if (state_->destroyRequested) return;
         }
-        if (g_renderer) draw_frame();
+        if (g_renderer) {
+            poll_scanner();
+            draw_frame();
+        }
     }
 }
+
+// ── input plumbing ──────────────────────────────────────────────────────────
+
+int32_t App::handle_input(android_app* app, AInputEvent* event)
+{
+    auto* self = reinterpret_cast<App*>(app->userData);
+    int32_t type = AInputEvent_getType(event);
+
+    if (type == AINPUT_EVENT_TYPE_MOTION) {
+        int32_t action = AMotionEvent_getAction(event) & AMOTION_EVENT_ACTION_MASK;
+        if (action == AMOTION_EVENT_ACTION_UP)
+            self->tap(AMotionEvent_getX(event, 0), AMotionEvent_getY(event, 0));
+        return 1;
+    }
+
+    if (type == AINPUT_EVENT_TYPE_KEY &&
+        AKeyEvent_getAction(event) == AKEY_EVENT_ACTION_DOWN) {
+        int32_t kc = AKeyEvent_getKeyCode(event);
+        if (kc == AKEYCODE_BACK)
+            return 0; // let the system close the app
+        self->key(kc);
+        return 1;
+    }
+    return 0;
+}
+
+void App::tap(float x, float y)
+{
+    for (const Hit& h : hits_)
+        if (h.contains(x, y)) {
+            act(h.action);
+            return;
+        }
+}
+
+// HID keys: works for OTG keyboards AND for scanners configured as keyboard
+// wedge — the raw-USB LS2208 path arrives through poll_scanner() instead.
+void App::key(int keycode)
+{
+    char c = 0;
+    if (keycode >= AKEYCODE_0 && keycode <= AKEYCODE_9)
+        c = static_cast<char>('0' + (keycode - AKEYCODE_0));
+    else if (keycode >= AKEYCODE_NUMPAD_0 && keycode <= AKEYCODE_NUMPAD_9)
+        c = static_cast<char>('0' + (keycode - AKEYCODE_NUMPAD_0));
+    else if (keycode == AKEYCODE_PERIOD || keycode == AKEYCODE_NUMPAD_DOT)
+        c = '.';
+    else if (keycode == AKEYCODE_SEMICOLON)
+        c = ':';
+
+    bool enter = keycode == AKEYCODE_ENTER || keycode == AKEYCODE_NUMPAD_ENTER;
+    bool del   = keycode == AKEYCODE_DEL;
+
+    if (screen_ == Screen::Connect) {
+        if (c)     ip_input_.push_back(c);
+        if (del && !ip_input_.empty()) ip_input_.pop_back();
+        if (enter) try_connect();
+    } else {
+        if (c >= '0' && c <= '9') scan_buffer_.push_back(c);
+        if (del && !scan_buffer_.empty()) scan_buffer_.pop_back();
+        if (enter && !scan_buffer_.empty()) {
+            std::string code;
+            code.swap(scan_buffer_);
+            submit_barcode(code);
+        }
+    }
+}
+
+void App::act(int action)
+{
+    if (screen_ == Screen::Connect) {
+        if (action >= 0 && action <= 9)
+            ip_input_.push_back(static_cast<char>('0' + action));
+        else if (action == ActDot)   ip_input_.push_back('.');
+        else if (action == ActColon) ip_input_.push_back(':');
+        else if (action == ActBackspace && !ip_input_.empty())
+            ip_input_.pop_back();
+        else if (action == ActConnect)
+            try_connect();
+        return;
+    }
+
+    switch (action) {
+        case ActPayCash:    complete_sale("cash"); break;
+        case ActPayYape:    complete_sale("yape"); break;
+        case ActCancelSale:
+            if (!cart_.empty()) {
+                cart_ = core::Cart{};
+                set_status("Venta cancelada", 2);
+            }
+            break;
+        case ActUsb:        try_open_scanner(true); break;
+        default:
+            if (action >= ActRowBase) {
+                size_t line = static_cast<size_t>(action - ActRowBase) + 1;
+                if (line <= cart_.lines().size()) {
+                    int64_t q = cart_.lines()[line - 1].quantity;
+                    if (q > 1) cart_.set_quantity(line, q - 1);
+                    else       cart_.remove(line);
+                }
+            }
+            break;
+    }
+}
+
+// ── flows ───────────────────────────────────────────────────────────────────
+
+void App::try_connect()
+{
+    if (ip_input_.empty()) {
+        set_status("Escribe la IP del servidor (ej. 192.168.1.10)", 2);
+        return;
+    }
+    std::string url = "http://" + ip_input_;
+    if (ip_input_.find(':') == std::string::npos)
+        url += ":7350";
+
+    try {
+        // First free name wins: movil-1, movil-2, ...
+        for (int i = 1; i <= 9; ++i) {
+            std::string name = "movil-" + std::to_string(i);
+            auto creds = net::RemoteBackend::register_device(url, name, "sale_point");
+            if (!creds)
+                continue; // taken — try the next
+            cfg_url_   = url;
+            cfg_token_ = creds->token;
+            cfg_name_  = name;
+            save_config();
+            backend_ = std::make_unique<net::RemoteBackend>(cfg_url_, cfg_token_);
+            screen_  = Screen::Sale;
+            scanner_tried_ = false; // auto-try the scanner on the sale screen
+            set_status("Conectado como " + name, 1);
+            return;
+        }
+        set_status("Todos los nombres movil-1..9 ocupados en ese servidor", 3);
+    } catch (const core::BackendError& e) {
+        set_status(e.what(), 3);
+    }
+}
+
+void App::submit_barcode(const std::string& code)
+{
+    if (!backend_) return;
+    try {
+        auto product = backend_->lookup_product(code);
+        if (!product) {
+            set_status("No registrado: " + code, 2);
+            return;
+        }
+        if (!product->current_price) {
+            set_status("Sin precio: " + product->name, 2);
+            return;
+        }
+        auto out = cart_.add(*product, code);
+        if (out.stock_warning)
+            set_status(product->name + " — stock " +
+                       std::to_string(product->stock_cached) + ", se vende igual", 2);
+        else
+            set_status("+ " + product->name, 1);
+    } catch (const core::BackendError& e) {
+        set_status(e.what(), 3);
+    } catch (const std::exception& e) {
+        set_status(e.what(), 3);
+    }
+}
+
+void App::complete_sale(const char* payment_code)
+{
+    if (cart_.empty()) {
+        set_status("Nada escaneado todavia", 2);
+        return;
+    }
+    core::SaleRequest request;
+    request.payment_code = payment_code;
+    for (const auto& l : cart_.lines()) {
+        core::SalesService::RecordedItem item;
+        item.product_id   = l.product_id;
+        item.product_name = l.product_name;
+        item.quantity     = l.quantity;
+        item.unit_price   = l.unit_price;
+        request.items.push_back(std::move(item));
+    }
+    try {
+        auto receipt = backend_->record_sale(request);
+        cart_ = core::Cart{};
+        set_status("VENTA #" + std::to_string(receipt.sale.id) + " COBRADA  " +
+                   fmt_money(receipt.sale.total), 1);
+    } catch (const core::BackendError& e) {
+        set_status(e.what(), 3); // cart intact — retry or cancel
+    }
+}
+
+void App::try_open_scanner(bool user_initiated)
+{
+    g_scanner.reset();
+    usbhost::release_device(state_);
+    scanner_open_ = false;
+
+    auto fd = usbhost::acquire_device_fd(state_, scanner::UsbScanner::ZEBRA_VID);
+    if (fd.need_permission) {
+        set_status("Acepta el permiso USB y toca [USB] de nuevo", 2);
+        return;
+    }
+    if (fd.fd < 0) {
+        if (user_initiated)
+            set_status("Escaner: " + fd.error, 2);
+        return;
+    }
+
+    g_scanner = std::make_unique<scanner::UsbScanner>(false);
+    std::string error;
+    if (!g_scanner->open_fd(fd.fd, error)) {
+        g_scanner.reset();
+        set_status("Escaner: " + error.substr(0, error.find('\n')), 3);
+        return;
+    }
+    scanner_open_ = true;
+    set_status("Escaner USB conectado", 1);
+}
+
+void App::poll_scanner()
+{
+    if (screen_ != Screen::Sale)
+        return;
+
+    if (!scanner_tried_) {
+        scanner_tried_ = true;
+        try_open_scanner(false); // silent auto-attempt
+    }
+    if (!scanner_open_ || !g_scanner)
+        return;
+
+    std::string code, error;
+    auto st = g_scanner->read_barcode(code, 5, error); // 5 ms per frame
+    if (st == scanner::ReadStatus::Ok && !code.empty())
+        submit_barcode(code);
+    else if (st == scanner::ReadStatus::Error) {
+        scanner_open_ = false;
+        g_scanner.reset();
+        usbhost::release_device(state_);
+        set_status("Escaner desconectado", 2);
+    }
+}
+
+// ── config + status ─────────────────────────────────────────────────────────
+
+std::string App::config_path() const
+{
+    return std::string(state_->activity->internalDataPath) + "/client.cfg";
+}
+
+bool App::load_config()
+{
+    std::ifstream in(config_path());
+    if (!in) return false;
+    std::getline(in, cfg_url_);
+    std::getline(in, cfg_token_);
+    std::getline(in, cfg_name_);
+    return !cfg_url_.empty() && !cfg_token_.empty();
+}
+
+void App::save_config()
+{
+    std::ofstream out(config_path(), std::ios::trunc);
+    out << cfg_url_ << "\n" << cfg_token_ << "\n" << cfg_name_ << "\n";
+}
+
+void App::set_status(std::string message, int kind)
+{
+    status_      = std::move(message);
+    status_kind_ = kind;
+    LOGI("[status %d] %s", kind, status_.c_str());
+}
+
+// ── screens ─────────────────────────────────────────────────────────────────
+
+void App::add_hit(float x, float y, float w, float h, int action)
+{
+    hits_.push_back(Hit{x, y, w, h, action});
+}
+
+static Color status_color(int kind)
+{
+    switch (kind) {
+        case 1: return col::green;
+        case 2: return col::yellow;
+        case 3: return col::red;
+    }
+    return col::dim;
+}
+
+void App::draw_connect(Canvas& c)
+{
+    float x = c.left(), y = c.top(), w = c.w(), h = c.h();
+
+    c.textStyled("CONECTAR AL SERVIDOR", x + w * 0.06f, y + h * 0.06f,
+                 h * 0.028f, col::text, FontStyle::Bold);
+
+    // The URL being typed; the default port is shown as a hint until typed.
+    std::string shown = "http://" + ip_input_;
+    if (ip_input_.find(':') == std::string::npos)
+        shown += "_:7350";
+    c.rect(x + w * 0.06f, y + h * 0.115f, w * 0.88f, h * 0.055f, col::panel2,
+           w * 0.015f);
+    c.text(shown, x + w * 0.09f, y + h * 0.130f, h * 0.024f, col::accent);
+
+    c.text(status_, x + w * 0.06f, y + h * 0.195f, h * 0.019f,
+           status_color(status_kind_));
+
+    // Keypad: 1 2 3 / 4 5 6 / 7 8 9 / . 0 :  then  DEL | CONECTAR
+    const char* keys[4][3] = { { "1", "2", "3" },
+                               { "4", "5", "6" },
+                               { "7", "8", "9" },
+                               { ".", "0", ":" } };
+    const int actions[4][3] = { { 1, 2, 3 },
+                                { 4, 5, 6 },
+                                { 7, 8, 9 },
+                                { ActDot, 0, ActColon } };
+
+    float gap = w * 0.04f;
+    float bw  = (w - w * 0.12f - 2 * gap) / 3.0f;
+    float bh  = h * 0.095f;
+    float ky  = y + h * 0.25f;
+
+    for (int row = 0; row < 4; ++row) {
+        for (int coln = 0; coln < 3; ++coln) {
+            float bx = x + w * 0.06f + coln * (bw + gap);
+            float by = ky + row * (bh + h * 0.018f);
+            c.button(bx, by, bw, bh, keys[row][coln], col::btnIdle, col::text,
+                     w * 0.02f);
+            add_hit(bx, by, bw, bh, actions[row][coln]);
+        }
+    }
+
+    float ry = ky + 4 * (bh + h * 0.018f);
+    float delW = bw;
+    c.button(x + w * 0.06f, ry, delW, bh, "DEL", col::btnIdle, col::text, w * 0.02f);
+    add_hit(x + w * 0.06f, ry, delW, bh, ActBackspace);
+
+    float cx = x + w * 0.06f + delW + gap;
+    float cw = w * 0.88f - delW - gap;
+    c.button(cx, ry, cw, bh, "CONECTAR", col::accent, col::text, w * 0.02f);
+    add_hit(cx, ry, cw, bh, ActConnect);
+}
+
+void App::draw_sale(Canvas& c)
+{
+    float x = c.left(), y = c.top(), w = c.w(), h = c.h();
+
+    // Header: title + device name + USB state/retry button.
+    c.rect(x, y, w, h * 0.065f, col::panel);
+    c.textStyled("SCANERSITO", x + w * 0.04f, y + h * 0.020f, h * 0.026f,
+                 col::text, FontStyle::Bold);
+    float ubw = w * 0.16f, ubh = h * 0.042f;
+    float ubx = x + w * 0.80f, uby = y + h * 0.012f;
+    c.button(ubx, uby, ubw, ubh, "USB",
+             scanner_open_ ? col::green : col::btnIdle,
+             scanner_open_ ? col::bg : col::text, w * 0.015f);
+    add_hit(ubx, uby, ubw, ubh, ActUsb);
+    c.textRight(cfg_name_, x + w * 0.78f, y + h * 0.024f, h * 0.017f, col::dim);
+
+    // Status strip.
+    c.text(status_, x + w * 0.04f, y + h * 0.082f, h * 0.018f,
+           status_color(status_kind_));
+
+    // Cart lines (tap a line to remove one unit).
+    float listY = y + h * 0.125f;
+    float rowH  = h * 0.048f;
+    size_t max_rows = 11;
+    const auto& lines = cart_.lines();
+    size_t first = lines.size() > max_rows ? lines.size() - max_rows : 0;
+    for (size_t i = first; i < lines.size(); ++i) {
+        const auto& l  = lines[i];
+        float       ry = listY + (i - first) * rowH;
+        c.rect(x + w * 0.03f, ry, w * 0.94f, rowH * 0.92f, col::panel2, w * 0.01f);
+
+        std::string name = l.product_name.substr(0, 20);
+        c.text(name, x + w * 0.05f, ry + rowH * 0.22f, rowH * 0.40f, col::text);
+
+        char qty[48];
+        std::snprintf(qty, sizeof(qty), "%lld x %s",
+                      static_cast<long long>(l.quantity),
+                      fmt_money(l.unit_price).c_str());
+        c.text(qty, x + w * 0.05f, ry + rowH * 0.62f, rowH * 0.28f, col::dim);
+        c.textRight(fmt_money(l.line_total()), x + w * 0.94f, ry + rowH * 0.30f,
+                    rowH * 0.38f, col::text);
+        add_hit(x + w * 0.03f, ry, w * 0.94f, rowH * 0.92f,
+                ActRowBase + static_cast<int>(i));
+    }
+    if (lines.empty())
+        c.text("Escanea un producto...", x + w * 0.05f, listY + h * 0.02f,
+               h * 0.022f, col::dim);
+
+    // Scan buffer (typed digits awaiting Enter).
+    if (!scan_buffer_.empty())
+        c.text("> " + scan_buffer_, x + w * 0.04f, y + h * 0.685f, h * 0.022f,
+               col::accent);
+
+    // Payment / cancel buttons.
+    float gap = w * 0.03f;
+    float bw  = (w - w * 0.08f - 2 * gap) / 3.0f;
+    float bh  = h * 0.085f;
+    float by  = y + h * 0.735f;
+    struct Btn { const char* label; Color bg; Color fg; int action; };
+    const Btn btns[3] = {
+        { "EFECTIVO", col::green,   col::bg,   ActPayCash },
+        { "YAPE",     col::accent,  col::text, ActPayYape },
+        { "CANCELAR", col::btnRec,  col::text, ActCancelSale },
+    };
+    for (int i = 0; i < 3; ++i) {
+        float bx = x + w * 0.04f + i * (bw + gap);
+        c.button(bx, by, bw, bh, btns[i].label, btns[i].bg, btns[i].fg, w * 0.02f);
+        add_hit(bx, by, bw, bh, btns[i].action);
+    }
+
+    // TOTAL bar.
+    c.rect(x, c.bottom() - h * 0.115f, w, h * 0.115f, col::panel);
+    c.textStyled("TOTAL", x + w * 0.05f, c.bottom() - h * 0.082f, h * 0.030f,
+                 col::text, FontStyle::Bold);
+    c.textRight(fmt_money(cart_.total()), x + w * 0.95f,
+                c.bottom() - h * 0.086f, h * 0.040f, col::text);
+}
+
+// ── frame / lifecycle ───────────────────────────────────────────────────────
 
 void App::draw_frame()
 {
     float W = static_cast<float>(g_renderer->width());
     float H = static_cast<float>(g_renderer->height());
 
-    // System-bar insets: the glue keeps contentRect at the window area NOT
-    // covered by the status/navigation bars (APP_CMD_CONTENT_RECT_CHANGED).
-    // An empty rect means "no report yet" — assume no insets.
+    // System-bar insets from the glue's contentRect (empty = no report yet).
     const ARect& cr = state_->contentRect;
     float insetT = 0, insetB = 0, insetL = 0, insetR = 0;
     if (cr.right > cr.left && cr.bottom > cr.top) {
@@ -157,6 +590,7 @@ void App::draw_frame()
 
     g_curves.clear();
     g_msdf_quads.clear();
+    hits_.clear();
 
     Canvas canvas(g_curves, g_renderer->width(), g_renderer->height(),
                   g_font_ok ? &g_font : nullptr, insetT, insetB, insetL, insetR);
@@ -165,29 +599,12 @@ void App::draw_frame()
 
     canvas.clear(col::bg);
 
-    // Everything lays out inside the safe content area (canvas.left/top/w/h),
-    // recomputed every frame — bars can never overlap the UI.
-    float x = canvas.left(), y = canvas.top();
-    float w = canvas.w(),    h = canvas.h();
+    if (screen_ == Screen::Connect)
+        draw_connect(canvas);
+    else
+        draw_sale(canvas);
 
-    // Header bar.
-    canvas.rect(x, y, w, h * 0.08f, col::panel);
-    canvas.textStyled("SCANERSITO", x + w * 0.05f, y + h * 0.025f, h * 0.03f,
-                      col::text, FontStyle::Bold);
-
-    // Item list area placeholder.
-    canvas.text("SIN VENTA ACTIVA", x + w * 0.05f, y + h * 0.45f, h * 0.025f,
-                col::text);
-
-    // Total bar at the bottom — the number goes through core::Money.
-    core::Money total = core::Money::from_minor(0);
-    std::string line  = "TOTAL  S/ " + total.to_string();
-    canvas.rect(x, canvas.bottom() - h * 0.10f, w, h * 0.10f, col::panel);
-    canvas.textStyled(line, x + w * 0.05f, canvas.bottom() - h * 0.07f,
-                      h * 0.035f, col::text, FontStyle::Bold);
-
-    g_renderer->draw(g_curves, /*overlay_rotation_deg=*/0,
-                     /*images=*/{}, /*foregroundImages=*/{}, g_msdf_quads);
+    g_renderer->draw(g_curves, 0, {}, {}, g_msdf_quads);
 }
 
 void App::init_vulkan()

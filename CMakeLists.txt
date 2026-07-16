@@ -6,8 +6,8 @@
 #   cli/      the `scanersito` terminal interface
 #   tests/    unit tests (in-memory SQLite)
 #
-# libusb is pulled with FetchContent (cached in build/_deps after the first
-# configure); sqlite3 is vendored in third_party/ so builds work offline.
+# All dependencies are vendored (third_party/) or git submodules — builds
+# are fully offline after `git submodule update --init --recursive`.
 
 cmake_minimum_required(VERSION 3.24)
 project(scanersito CXX C)   # C for sqlite3 and libusb
@@ -15,14 +15,7 @@ project(scanersito CXX C)   # C for sqlite3 and libusb
 set(CMAKE_CXX_STANDARD 17)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
 
-include(FetchContent)
-FetchContent_Declare(
-    libusb
-    GIT_REPOSITORY https://github.com/libusb/libusb-cmake.git
-    GIT_TAG        v1.0.30-0        # wraps upstream libusb 1.0.30
-    GIT_SHALLOW    TRUE
-)
-FetchContent_MakeAvailable(libusb)  # defines the static library target `usb-1.0`
+add_subdirectory(third_party/libusb)  # submodule (libusb-cmake v1.0.30) -> target `usb-1.0`
 
 enable_testing()
 

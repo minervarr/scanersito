@@ -1,3 +1,6 @@
 [submodule "framework/vk_canvas"]
 	path = framework/vk_canvas
 	url = https://github.com/minervarr/Vk_Canvas_Lb_LAW.git
+[submodule "third_party/libusb"]
+	path = third_party/libusb
+	url = https://github.com/libusb/libusb-cmake.git

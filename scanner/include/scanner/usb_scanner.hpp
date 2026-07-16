@@ -17,6 +17,8 @@
 #include <string>
 #include <vector>
 
+struct libusb_device; // libusb's own (global) type — not redeclared in scanner::
+
 namespace scanner {
 
 // Result of one read attempt. Distinguishes "nothing scanned yet" (Timeout,
@@ -40,6 +42,12 @@ public:
     // false and fills `error` with a human-readable, cause-suggesting text.
     bool open(uint16_t pid, std::string& error);
 
+    // Android path: the OS's USB host service opened the device (Java
+    // UsbDeviceConnection) and handed us its file descriptor — libusb wraps
+    // it instead of enumerating (unrooted Android forbids discovery). The
+    // fd must stay owned/open by the caller for this object's lifetime.
+    bool open_fd(intptr_t sys_fd, std::string& error);
+
     // One interrupt read. Ok -> `packet` holds the raw report bytes.
     // Timeout -> nothing arrived within timeout_ms (normal, poll again).
     // Error -> `error` filled; the device is gone, stop polling.
@@ -53,6 +61,10 @@ public:
 
 private:
     struct Impl;
+    // Steps shared by both open paths once a device handle exists: endpoint
+    // discovery, interface claim, best-effort scanner enable.
+    static bool setup_open_device(Impl& im, ::libusb_device* dev,
+                                  std::string& error);
     std::unique_ptr<Impl> impl_;
 };
 

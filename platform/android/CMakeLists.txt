@@ -44,10 +44,14 @@ vce_compile_slang(compile_shaders
     shape_frag
 )
 
-# ---- scanersito business core + LAN client -----------------------------------
+# ---- scanersito business core + LAN client + scanner --------------------------
 add_subdirectory(${REPO_ROOT}/third_party/sqlite3 ${CMAKE_BINARY_DIR}/sqlite3)
 add_subdirectory(${REPO_ROOT}/core               ${CMAKE_BINARY_DIR}/scanersito_core)
 add_subdirectory(${REPO_ROOT}/net                ${CMAKE_BINARY_DIR}/scanersito_net)
+# libusb builds for Android out of the box (usbfs backend, no enumeration —
+# devices arrive as fds from the USB host service, see src/usb_host.cc).
+add_subdirectory(${REPO_ROOT}/third_party/libusb ${CMAKE_BINARY_DIR}/libusb)
+add_subdirectory(${REPO_ROOT}/scanner            ${CMAKE_BINARY_DIR}/scanersito_scanner)
 
 # ---- the app -----------------------------------------------------------------
 set(NATIVE_APP_GLUE ${ANDROID_NDK}/sources/android/native_app_glue)
@@ -55,6 +59,7 @@ set(NATIVE_APP_GLUE ${ANDROID_NDK}/sources/android/native_app_glue)
 add_library(scanersito SHARED
     src/main.cc
     src/app.cc
+    src/usb_host.cc                                    # JNI -> UsbManager fd bridge
     ${VK_CANVAS}/platform/android/android_platform.cc  # engine's platform.hh seams
     ${NATIVE_APP_GLUE}/android_native_app_glue.c
 )
@@ -76,6 +81,7 @@ target_link_libraries(scanersito
     vk_canvas_core
     scanersito_core
     scanersito_net
+    scanersito_scanner
     android
     log
     vulkan

@@ -71,12 +71,22 @@ vk_canvas engine (submodule at `framework/vk_canvas`) + scanersito
 - [x] Milestone scene: header / empty sale / TOTAL bar via core::Money;
       `make_remote_backend()` proves the LAN client stack links on Android
 - [x] `platform/android/build_android.bat` one-run build (+ `install` arg for adb)
-- [ ] APK verified on a real phone (user-run: `platform/android/build_android.bat install`)
-- [ ] Connect screen: server URL + device name -> RemoteBackend (reuse
-      `connect` flow), store credentials on the phone
-- [ ] Sale screen: scan input (USB OTG scanner = HID keyboard events),
-      Cart + record_sale over HTTP, engine touch input for done/cancel
-- [ ] Intake screen (register role)
+- [x] APK renders on a real phone (safe-area insets via contentRect;
+      NewCM Sans fonts, runtime MSDF atlas cached on device)
+- [x] libusb as submodule (third_party/libusb, v1.0.30) for BOTH desktop
+      (replaces FetchContent — fully offline builds) and Android
+- [x] `UsbScanner::open_fd()` — LS2208 over USB OTG via
+      libusb_wrap_sys_device; JNI UsbManager fd bridge (usb_host.cc),
+      USB_DEVICE_ATTACHED intent + device filter (Zebra VID 0x05E0)
+- [x] Connect screen: on-screen keypad for server IP, auto device name
+      (movil-1..9), credentials persisted in internalDataPath/client.cfg
+- [x] Sale screen: scan (raw-USB scanner poll + HID keyboard digits/Enter),
+      Cart, tap row = remove one unit, EFECTIVO/YAPE/CANCELAR, atomic
+      record_sale over HTTP, status strip, TOTAL bar
+- [ ] Phone e2e against a live server on the shop LAN (user-run)
+- [ ] Scanner permission flow verified on device (plug -> choose scanersito)
+- [ ] Intake screen (register role) + product registration on the phone
+- [ ] Reconnect/change-server UI (today: clear app data to re-run Connect)
 
 ## Phase 3 — `framework/` + `gui/` (Vulkan UI)
 

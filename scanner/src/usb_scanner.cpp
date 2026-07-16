@@ -65,6 +65,33 @@ UsbScanner::UsbScanner(bool verbose) : impl_(std::make_unique<Impl>())
 
 UsbScanner::~UsbScanner() = default;
 
+bool UsbScanner::open_fd(intptr_t sys_fd, std::string& error)
+{
+    Impl& im = *impl_;
+
+    // On Android, libusb must not scan usbfs (no permission unrooted); the
+    // device arrives pre-opened as a file descriptor from the USB service.
+#ifdef __ANDROID__
+    libusb_init_option opt{};
+    opt.option = LIBUSB_OPTION_NO_DEVICE_DISCOVERY;
+    int rc = libusb_init_context(&im.ctx, &opt, 1);
+#else
+    int rc = libusb_init(&im.ctx);
+#endif
+    if (rc != LIBUSB_SUCCESS) {
+        error = std::string("libusb_init failed: ") + libusb_strerror(rc);
+        return false;
+    }
+
+    rc = libusb_wrap_sys_device(im.ctx, sys_fd, &im.handle);
+    if (rc != LIBUSB_SUCCESS) {
+        error = std::string("libusb_wrap_sys_device failed: ") + libusb_strerror(rc);
+        return false;
+    }
+
+    return setup_open_device(im, libusb_get_device(im.handle), error);
+}
+
 bool UsbScanner::open(uint16_t pid, std::string& error)
 {
     Impl& im = *impl_;
@@ -123,20 +150,25 @@ bool UsbScanner::open(uint16_t pid, std::string& error)
     // 3) Open the device — the first call that acquires an OS handle. Works
     //    only because libusbK is bound; with the stock HID driver this fails.
     rc = libusb_open(scanner_dev, &im.handle);
+    libusb_free_device_list(list, 1); // the handle keeps its own reference
     if (rc != LIBUSB_SUCCESS) {
         error = std::string("libusb_open failed: ") + libusb_strerror(rc) +
                 "\n  - libusbK driver not bound? Re-check in Zadig."
                 "\n  - Another program already has the device open?";
-        libusb_free_device_list(list, 1);
         return false;
     }
 
+    return setup_open_device(im, libusb_get_device(im.handle), error);
+}
+
+bool UsbScanner::setup_open_device(Impl& im, libusb_device* dev,
+                                   std::string& error)
+{
     // 4) Inspect the active configuration: find the interrupt IN endpoint
     //    (scan data) and the interrupt OUT endpoint if present (commands).
     //    Endpoint address bit 7 = direction, bmAttributes bits 0-1 = type.
     libusb_config_descriptor* config = nullptr;
-    rc = libusb_get_active_config_descriptor(scanner_dev, &config);
-    libusb_free_device_list(list, 1); // handle keeps its own reference
+    int rc = libusb_get_active_config_descriptor(dev, &config);
     if (rc != LIBUSB_SUCCESS) {
         error = std::string("libusb_get_active_config_descriptor failed: ") +
                 libusb_strerror(rc);
