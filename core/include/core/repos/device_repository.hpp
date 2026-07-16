@@ -17,6 +17,11 @@ public:
     int64_t create(const std::string& name, Device::Role role);
     std::optional<Device> find_by_name(const std::string& name) const;
 
+    // LAN API auth: the server stamps a token at registration and resolves
+    // requests back to a device by it.
+    void set_token(int64_t device_id, const std::string& token);
+    std::optional<Device> find_by_token(const std::string& token) const;
+
 private:
     db::Connection& conn_;
 };

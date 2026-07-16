@@ -52,6 +52,8 @@ struct Device {
     std::string name;
     Role        role = Role::SalePoint;
     std::string created_at;
+    std::string uuid;  // cross-device identity (v2)
+    std::string token; // LAN API auth secret; empty for local-only devices
 };
 
 struct PaymentMethod {

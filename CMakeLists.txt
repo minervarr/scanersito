@@ -28,6 +28,7 @@ enable_testing()
 
 add_subdirectory(third_party/sqlite3)
 add_subdirectory(core)
+add_subdirectory(net)
 add_subdirectory(scanner)
 add_subdirectory(cli)
 add_subdirectory(tests)

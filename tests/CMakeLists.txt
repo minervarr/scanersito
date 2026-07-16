@@ -9,8 +9,9 @@ add_executable(scanersito_tests
     cart_test.cpp
     services_test.cpp
     backend_test.cpp
+    protocol_test.cpp
 )
-target_link_libraries(scanersito_tests PRIVATE scanersito_core)
+target_link_libraries(scanersito_tests PRIVATE scanersito_core scanersito_net)
 if(MSVC)
     target_compile_options(scanersito_tests PRIVATE /W4)
 endif()

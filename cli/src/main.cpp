@@ -18,6 +18,7 @@
 #include "commands.hpp"
 
 #include "core/backend_local.hpp"
+#include "net/api_server.hpp"
 #include "core/barcode.hpp"
 #include "core/db/database.hpp"
 #include "core/db/migrator.hpp"
@@ -169,6 +170,31 @@ int main(int argc, char** argv)
     try {
         auto conn = core::db::open_sqlite(db_path);
         core::db::migrate(*conn);
+
+        if (command == "serve") {
+            int port = 7350;
+            for (size_t i = 0; i + 1 < args.size(); ++i)
+                if (args[i] == "--port")
+                    port = std::atoi(args[i + 1].c_str());
+
+            core::ConfigRepository cfg(*conn);
+            std::string name = cfg.get("device_name").value_or("scanersito-server");
+
+            std::printf("[*] scanersito server '%s'\n"
+                        "[*] Database: %s\n"
+                        "[*] Listening on port %d — clients connect with:\n"
+                        "      scanersito connect http://<this-pc-ip>:%d --name <device> --role sale_point\n"
+                        "    Ctrl+C to stop.\n",
+                        name.c_str(), db_path.c_str(), port, port);
+
+            net::ApiServer server(*conn, name);
+            if (!server.listen("0.0.0.0", port)) {
+                std::fprintf(stderr, "[x] Could not listen on port %d (already in use?)\n", port);
+                return 1;
+            }
+            return 0;
+        }
+
         int64_t device_id = ensure_device(*conn);
 
         core::LocalBackend backend(*conn, device_id);
