@@ -127,6 +127,33 @@ bool RemoteBackend::set_price(const std::string& barcode, const core::Money& pri
     return true;
 }
 
+bool RemoteBackend::update_product(const std::string& barcode,
+                                   const std::string& name,
+                                   const std::string& brand, double size_value,
+                                   const std::string& size_unit)
+{
+    auto res = impl_->client.Post(
+        "/api/products/update", impl_->auth,
+        json{ { "barcode", barcode }, { "name", name }, { "brand", brand },
+              { "size_value", size_value }, { "size_unit", size_unit } }.dump(),
+        "application/json");
+    if (res && res->status == 404)
+        return false;
+    expect_ok(res, impl_->base_url, "update product");
+    return true;
+}
+
+bool RemoteBackend::retire_product(const std::string& barcode)
+{
+    auto res = impl_->client.Post("/api/products/retire", impl_->auth,
+                                  json{ { "barcode", barcode } }.dump(),
+                                  "application/json");
+    if (res && res->status == 404)
+        return false;
+    expect_ok(res, impl_->base_url, "retire product");
+    return true;
+}
+
 std::optional<core::Product> RemoteBackend::intake(const std::string& barcode,
                                                    int64_t quantity,
                                                    const std::string& note,

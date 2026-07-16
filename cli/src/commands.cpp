@@ -243,6 +243,11 @@ int cmd_sell(App& app)
             if (!product)
                 continue;
         }
+        if (!product->is_active) {
+            std::printf("[!] '%s' is retired — not for sale\n",
+                        product->name.c_str());
+            continue;
+        }
         if (!product->current_price) {
             auto p = prompt(queue, "    No price set. Price now (e.g. 3.50): ");
             auto price = p ? Money::parse(*p) : std::nullopt;
@@ -346,6 +351,59 @@ int cmd_product(App& app, const std::vector<std::string>& args)
             price_text->empty() ? std::nullopt : Money::parse(*price_text);
         app.backend.register_product(*name, "", 0, "", "", price);
         std::printf("Registered '%s'.\n", name->c_str());
+        return 0;
+    }
+
+    // product edit <barcode> — interactive; empty answers keep current values.
+    if (!args.empty() && args[0] == "edit" && args.size() > 1) {
+        auto p = app.backend.lookup_product(args[1]);
+        if (!p) {
+            std::printf("[x] No product has barcode %s\n", args[1].c_str());
+            return 1;
+        }
+        InputQueue   queue;
+        InputSources sources(queue, nullptr);
+
+        std::printf("Editing '%s' (empty keeps the current value)\n", p->name.c_str());
+        auto name = prompt(queue, "Name [" + p->name + "]: ");
+        if (!name) return 1;
+        auto brand = prompt(queue, "Brand [" + p->brand + "]: ");
+        if (!brand) return 1;
+        auto size = prompt(queue, "Size value [" + fmt_size(*p) + "]: ");
+        if (!size) return 1;
+        std::string unit = p->size_unit;
+        double      size_value = p->size_value;
+        if (!size->empty()) {
+            size_value = std::strtod(size->c_str(), nullptr);
+            auto u = prompt(queue, "Size unit [" + p->size_unit + "]: ");
+            if (!u) return 1;
+            if (!u->empty()) unit = *u;
+        }
+        app.backend.update_product(args[1],
+                                   name->empty() ? p->name : *name,
+                                   brand->empty() ? p->brand : *brand,
+                                   size_value, unit);
+        std::printf("Updated.\n");
+        return 0;
+    }
+
+    // product retire <barcode> — discontinue (hidden from listings, refused at sale).
+    if (!args.empty() && args[0] == "retire" && args.size() > 1) {
+        auto p = app.backend.lookup_product(args[1]);
+        if (!p) {
+            std::printf("[x] No product has barcode %s\n", args[1].c_str());
+            return 1;
+        }
+        InputQueue   queue;
+        InputSources sources(queue, nullptr);
+        auto sure = prompt(queue, "Retire '" + p->name + "'? (y/n): ");
+        if (!sure || (*sure != "y" && *sure != "Y")) {
+            std::printf("(kept)\n");
+            return 0;
+        }
+        app.backend.retire_product(args[1]);
+        std::printf("Retired. Old receipts keep its name; the barcode can no "
+                    "longer be sold.\n");
         return 0;
     }
 

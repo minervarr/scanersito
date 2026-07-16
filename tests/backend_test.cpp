@@ -129,6 +129,52 @@ TEST(backend_record_sale_full_flow)
     CHECK_EQ(report.by_method[0].first, std::string("Yape"));
 }
 
+TEST(backend_update_product_keeps_old_receipts)
+{
+    auto conn = make_db();
+    LocalBackend backend(*conn, std::nullopt);
+    backend.register_product("Coca Cola", "", 0, "", "7750049013952",
+                             Money::from_minor(350));
+
+    SaleRequest req;
+    SalesService::RecordedItem item;
+    item.product_id   = backend.lookup_product("7750049013952")->id;
+    item.product_name = "Coca Cola";
+    item.quantity     = 1;
+    item.unit_price   = Money::from_minor(350);
+    req.items.push_back(item);
+    req.payment_code = "cash";
+    backend.record_sale(req);
+
+    CHECK(backend.update_product("7750049013952", "Coca-Cola 350ml",
+                                 "Coca-Cola", 350, "ml"));
+    CHECK(!backend.update_product("000000", "X", "", 0, ""));
+    CHECK_EQ(backend.lookup_product("7750049013952")->name,
+             std::string("Coca-Cola 350ml"));
+
+    // The receipt keeps the name the customer saw — snapshots never mutate.
+    auto stmt = conn->prepare("SELECT product_name FROM sale_items");
+    CHECK(stmt->step());
+    CHECK_EQ(stmt->column_text(0), std::string("Coca Cola"));
+}
+
+TEST(backend_retire_product)
+{
+    auto conn = make_db();
+    LocalBackend backend(*conn, std::nullopt);
+    backend.register_product("Viejo", "", 0, "", "88888888",
+                             Money::from_minor(100));
+
+    CHECK(backend.retire_product("88888888"));
+    CHECK(!backend.retire_product("000000"));
+
+    CHECK_EQ(backend.search_products("").size(), static_cast<size_t>(0));
+    CHECK_EQ(backend.stock_report(false).size(), static_cast<size_t>(0));
+    auto p = backend.lookup_product("88888888");
+    CHECK(p.has_value());
+    CHECK(!p->is_active);
+}
+
 TEST(backend_search_products)
 {
     auto conn = make_db();

@@ -39,6 +39,10 @@ public:
                              const std::string& barcode,
                              std::optional<core::Money> price) override;
     bool set_price(const std::string& barcode, const core::Money& price) override;
+    bool update_product(const std::string& barcode, const std::string& name,
+                        const std::string& brand, double size_value,
+                        const std::string& size_unit) override;
+    bool retire_product(const std::string& barcode) override;
     std::optional<core::Product> intake(const std::string& barcode,
                                         int64_t quantity,
                                         const std::string& note,

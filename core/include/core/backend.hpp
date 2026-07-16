@@ -73,6 +73,16 @@ public:
     // false = no product carries that barcode.
     virtual bool set_price(const std::string& barcode, const Money& price) = 0;
 
+    // Catalog corrections; receipts keep their snapshots. false = unknown barcode.
+    virtual bool update_product(const std::string& barcode,
+                                const std::string& name,
+                                const std::string& brand, double size_value,
+                                const std::string& size_unit) = 0;
+
+    // Discontinue: hidden from search/stock, refused at the sale (clients
+    // check is_active). false = unknown barcode.
+    virtual bool retire_product(const std::string& barcode) = 0;
+
     // Goods received. `cost` = purchase price per unit when known (v3).
     // Returns the refreshed product, nullopt if the barcode is unknown.
     virtual std::optional<Product> intake(const std::string& barcode,

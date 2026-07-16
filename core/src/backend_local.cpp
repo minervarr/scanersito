@@ -34,6 +34,27 @@ bool LocalBackend::set_price(const std::string& barcode, const Money& price)
     return catalog_.set_price_by_barcode(barcode, price);
 }
 
+bool LocalBackend::update_product(const std::string& barcode,
+                                  const std::string& name,
+                                  const std::string& brand, double size_value,
+                                  const std::string& size_unit)
+{
+    auto product = products_.find_by_barcode(barcode);
+    if (!product)
+        return false;
+    products_.update_info(product->id, name, brand, size_value, size_unit);
+    return true;
+}
+
+bool LocalBackend::retire_product(const std::string& barcode)
+{
+    auto product = products_.find_by_barcode(barcode);
+    if (!product)
+        return false;
+    products_.set_active(product->id, false);
+    return true;
+}
+
 std::optional<Product> LocalBackend::intake(const std::string& barcode,
                                             int64_t quantity,
                                             const std::string& note,

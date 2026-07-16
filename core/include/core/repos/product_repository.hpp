@@ -28,6 +28,17 @@ public:
     void add_barcode(int64_t product_id, const std::string& barcode,
                      const std::string& symbology = "");
 
+    // Catalog corrections (typo'd names, missing sizes). Receipts are
+    // untouched by design: sale items snapshot the name at sale time.
+    void update_info(int64_t product_id, const std::string& name,
+                     const std::string& brand, double size_value,
+                     const std::string& size_unit);
+
+    // false hides the product from listings/search/stock (discontinued);
+    // barcode lookup still resolves it so clients can explain WHY a scan
+    // is refused instead of claiming "not registered".
+    void set_active(int64_t product_id, bool active);
+
     // Appends a price_history row and refreshes current_price_minor.
     void set_price(int64_t product_id, const Money& price);
     std::vector<PriceChange> price_history(int64_t product_id) const; // oldest first

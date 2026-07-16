@@ -75,6 +75,18 @@ TEST(remote_backend_full_contract_over_http)
     auto report = backend.today_report();
     CHECK_EQ(report.grand_total.minor(), 800);
     CHECK_EQ(report.by_method[0].first, std::string("Yape"));
+
+    // Edit + retire over the wire.
+    CHECK(backend.update_product("7750049013952", "Coca-Cola 350ml",
+                                 "Coca-Cola", 350, "ml"));
+    CHECK(!backend.update_product("000000", "X", "", 0, ""));
+    CHECK_EQ(backend.lookup_product("7750049013952")->name,
+             std::string("Coca-Cola 350ml"));
+
+    CHECK(backend.retire_product("7750049013952"));
+    CHECK(!backend.retire_product("000000"));
+    CHECK_EQ(backend.search_products("").size(), static_cast<size_t>(0));
+    CHECK(!backend.lookup_product("7750049013952")->is_active);
 }
 
 TEST(remote_backend_reports_bad_payment_as_error)

@@ -158,6 +158,27 @@ struct ApiServer::Impl {
                      reply_json(res, json{ { "id", id } });
                  }));
 
+        svr.Post("/api/products/update",
+                 guarded([](core::LocalBackend& b, const Request& req, Response& res) {
+                     json body = json::parse(req.body);
+                     bool ok = b.update_product(
+                         body.at("barcode").get<std::string>(),
+                         body.at("name").get<std::string>(),
+                         body.value("brand", ""),
+                         body.value("size_value", 0.0),
+                         body.value("size_unit", ""));
+                     if (!ok) { reply_error(res, 404, "unknown barcode"); return; }
+                     reply_json(res, json{ { "ok", true } });
+                 }));
+
+        svr.Post("/api/products/retire",
+                 guarded([](core::LocalBackend& b, const Request& req, Response& res) {
+                     json body = json::parse(req.body);
+                     bool ok = b.retire_product(body.at("barcode").get<std::string>());
+                     if (!ok) { reply_error(res, 404, "unknown barcode"); return; }
+                     reply_json(res, json{ { "ok", true } });
+                 }));
+
         svr.Post("/api/prices",
                  guarded([](core::LocalBackend& b, const Request& req, Response& res) {
                      json body = json::parse(req.body);

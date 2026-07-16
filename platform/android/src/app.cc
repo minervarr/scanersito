@@ -388,6 +388,10 @@ void App::submit_barcode(const std::string& code)
             set_status("No registrado: " + code + " (usa modo INGRESO)", 2);
             return;
         }
+        if (!product->is_active) {
+            set_status("Retirado del catalogo: " + product->name, 2);
+            return;
+        }
         if (!product->current_price) {
             set_status("Sin precio: " + product->name, 2);
             return;

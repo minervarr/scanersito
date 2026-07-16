@@ -87,6 +87,29 @@ void ProductRepository::add_barcode(int64_t product_id, const std::string& barco
     stmt->step(); // PRIMARY KEY on barcode throws db::Error on duplicates
 }
 
+void ProductRepository::update_info(int64_t product_id, const std::string& name,
+                                    const std::string& brand, double size_value,
+                                    const std::string& size_unit)
+{
+    auto stmt = conn_.prepare(
+        "UPDATE products SET name = ?, brand = ?, size_value = ?, "
+        "size_unit = ? WHERE id = ?");
+    stmt->bind_text(1, name);
+    stmt->bind_text(2, brand);
+    stmt->bind_double(3, size_value);
+    stmt->bind_text(4, size_unit);
+    stmt->bind_int(5, product_id);
+    stmt->step();
+}
+
+void ProductRepository::set_active(int64_t product_id, bool active)
+{
+    auto stmt = conn_.prepare("UPDATE products SET is_active = ? WHERE id = ?");
+    stmt->bind_int(1, active ? 1 : 0);
+    stmt->bind_int(2, product_id);
+    stmt->step();
+}
+
 void ProductRepository::set_price(int64_t product_id, const Money& price)
 {
     auto hist = conn_.prepare(

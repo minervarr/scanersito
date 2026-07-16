@@ -96,6 +96,38 @@ TEST(product_search_matches_name_and_brand)
     CHECK_EQ(repo.search("zzz").size(),   static_cast<size_t>(0));
 }
 
+TEST(product_update_info_edits_catalog_fields)
+{
+    auto conn = make_db();
+    ProductRepository repo(*conn);
+
+    int64_t id = repo.create("Coca Cola", "", 0, "");
+    repo.update_info(id, "Coca-Cola", "Coca-Cola", 350, "ml");
+
+    auto p = repo.find_by_id(id);
+    CHECK_EQ(p->name, std::string("Coca-Cola"));
+    CHECK_EQ(p->brand, std::string("Coca-Cola"));
+    CHECK_EQ(p->size_value, 350.0);
+    CHECK_EQ(p->size_unit, std::string("ml"));
+}
+
+TEST(product_set_active_hides_from_listings_not_lookup)
+{
+    auto conn = make_db();
+    ProductRepository repo(*conn);
+
+    int64_t id = repo.create("Descontinuado", "", 0, "");
+    repo.add_barcode(id, "99999999", "");
+    repo.set_active(id, false);
+
+    CHECK_EQ(repo.list_active().size(), static_cast<size_t>(0));
+    CHECK_EQ(repo.search("descontinuado").size(), static_cast<size_t>(0));
+
+    auto p = repo.find_by_barcode("99999999"); // still resolvable...
+    CHECK(p.has_value());
+    CHECK(!p->is_active); // ...but flagged, so clients can refuse the sale
+}
+
 // ---- config -----------------------------------------------------------------
 
 TEST(config_reads_seed_and_roundtrips)
