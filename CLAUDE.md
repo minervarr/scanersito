@@ -10,7 +10,17 @@ track.
 
 ## Current state (as of 2026-07)
 
-Phase 1 (core + CLI) is implemented:
+Phase 1 (core + CLI) and Phase 2a (client-server) are implemented. See
+`ROADMAP.md` for the living TODO list — keep it updated in the same commits
+that complete its items.
+
+Phase 2a highlights: `core::Backend` seam (LocalBackend / net::RemoteBackend),
+`scanersito serve` (HTTP+JSON LAN API, device-token auth, port 7350),
+`scanersito connect <url>`, client-side Cart with atomic record_sale, UUIDs
+on all sync-relevant tables (migration v2). Clients need the server; offline
+queue+sync is Phase 2b.
+
+Phase 1 highlights:
 - Monorepo: `core/` (Money, domain entities, db driver interface + SQLite
   backend + migrator, repositories, services), `scanner/` (Zebra LS2208 raw
   USB via libusb — VID 0x05E0 PID 0x1300, OPOS mode + libusbK/Zadig, NOT a

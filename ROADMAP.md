@@ -28,7 +28,38 @@ Living TODO list. Rules for maintaining it (humans and AI assistants):
 - [ ] Product deactivation command (`product retire`), edit name/size
 - [ ] Backup story for `scanersito.db` (copy/`VACUUM INTO` on exit?)
 
-## Phase 2 — `framework/` + `gui/` (Vulkan UI) ⬅ NEXT
+## Phase 2 — Client–Server (reprioritized ahead of the GUI, 2026-07)
+
+### 2a — Server + online clients ✅ (2026-07)
+
+- [x] UUID groundwork: migration v2 (uuid on products/devices/sales/movements
+      + backfill), uuids stamped at insert; devices.token column
+- [x] Vendored cpp-httplib v0.20.0 + nlohmann/json v3.11.3 (single headers, MIT)
+- [x] Client-side `Cart` (pure logic) + atomic `SalesService::record_sale`
+- [x] `core::Backend` seam; `LocalBackend`; CLI rewritten onto Backend+Cart
+- [x] `net/`: `ApiServer` — HTTP+JSON API with device-token auth (401/404/409),
+      requests serialized, per-device attribution
+- [x] `net/`: `RemoteBackend` (same Backend contract over HTTP) + in-process
+      protocol/remote tests (81 tests green)
+- [x] CLI: `serve [--port]` (default 7350), `connect <url> --name --role`,
+      `--local` override; clear "server unreachable" errors
+- [x] E2E: two processes on localhost — remote registration, intake, sale;
+      server DB authoritative; server-kill mid-session fails cleanly
+- [ ] Hardware test: real LS2208 in remote-mode `sell` (user-run)
+- [ ] LAN test from a second PC/phone on the shop router (user-run)
+
+### 2b — Offline queue + sync (LATER, design groundwork done)
+
+- [ ] Client stores movements/sales locally when server unreachable
+- [ ] Sync protocol: upload ledgers by uuid (append-only merge), review queue
+      for conflicts (duplicate barcode registrations, price races)
+- [ ] Server-side merge rules + idempotent upload (uuid dedupe)
+
+## Phase 3 — `framework/` + `gui/` (Vulkan UI)
+
+Notes banked: engine = vulkan_canvas_engine (Vk_Canvas_Lb_LAW), Windows path
+confirmed working by owner, Vulkan SDK installed on dev PC, submodule will
+live under `framework/`; engine has no input system (host owns event loop).
 
 - [ ] Add Vk_Canvas_Lb_LAW as git submodule; extract build config + init code
       only (Hybrid Strategy — no demo UI copy-paste)
@@ -38,11 +69,12 @@ Living TODO list. Rules for maintaining it (humans and AI assistants):
 - [ ] `gui/`: client-facing window — same list model, read-only + TOTAL
 - [ ] Dual-monitor placement; one list model rendered two ways (hard rule)
 - [ ] Scanner events into the GUI event loop (reuse `scanner/` + input queue)
+- [ ] GUI talks to `core::Backend` only (works local AND remote for free)
 
-## Phase 3 — Multi-client / server
+## Phase 4 — Ecosystem
 
-- [ ] Split: server owns DB + services; clients speak a protocol (TBD)
 - [ ] PostgreSQL backend for the db driver interface
-- [ ] Device roles enforced (sale point / register / admin)
+- [ ] Device roles enforced server-side (sale point / register / admin)
+- [ ] Server backups (`VACUUM INTO` on schedule) — owner flagged as important
 - [ ] `mcp/` interface
-- [ ] Android (or other) client
+- [ ] Android client (native, speaks the same HTTP API)

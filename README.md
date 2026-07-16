@@ -9,11 +9,12 @@ project vision and architecture rules.
 
 | Folder | What it is |
 |---|---|
-| `core/` | Business logic + database layer (SQLite now, PostgreSQL-ready). Zero UI deps. |
+| `core/` | Business logic + database layer (SQLite now, PostgreSQL-ready). Zero UI deps. Includes the `Backend` seam every client uses. |
+| `net/` | The LAN API: HTTP+JSON server (`ApiServer`) and client (`RemoteBackend`), device-token auth. |
 | `scanner/` | Zebra LS2208 raw-USB access (libusb over the libusbK driver). |
 | `cli/` | The `scanersito` terminal interface. |
-| `tests/` | Unit tests (stdlib harness, in-memory SQLite). |
-| `third_party/sqlite3/` | Vendored SQLite amalgamation (public domain). |
+| `tests/` | Unit + protocol tests (stdlib harness, in-memory SQLite, in-process HTTP). |
+| `third_party/` | Vendored single-file deps: sqlite3, cpp-httplib, nlohmann/json. |
 
 ## Build
 
@@ -45,6 +46,22 @@ parse <code>             offline EAN/UPC parse (symbology, country, check digit)
 Enter. Unknown barcodes offer inline product registration; selling below
 recorded stock warns but never blocks (fix later with `stock --negative` +
 an adjustment).
+
+## Client–server (LAN)
+
+One PC runs the server (owns the database); every device is a client:
+
+```
+scanersito serve [--port 7350]        # on the shop PC
+scanersito connect http://192.168.1.10:7350 --name caja-2 --role sale_point
+```
+
+After `connect`, every command on that device runs against the server
+(each device gets a secret token; sales/movements are attributed to it).
+`--local` forces the local database again. Designed for an offline LAN
+(router without internet); the sale cart lives on the client and is
+submitted in one atomic request, so a crashed client never leaves a
+half-written sale.
 
 ## Hardware
 
