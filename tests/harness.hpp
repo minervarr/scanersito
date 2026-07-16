@@ -48,7 +48,13 @@ inline int run_all()
     for (const TestCase& t : registry()) {
         current_test() = t.name;
         int before = failures();
-        t.fn();
+        try {
+            t.fn();
+        } catch (const std::exception& e) {
+            report_failure("<exception>", 0, std::string("unhandled: ") + e.what());
+        } catch (...) {
+            report_failure("<exception>", 0, "unhandled non-std exception");
+        }
         ++run;
         if (failures() == before)
             std::printf("ok    %s\n", t.name);

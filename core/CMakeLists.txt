@@ -4,6 +4,11 @@
 add_library(scanersito_core STATIC
     src/db/sqlite/sqlite_database.cpp
     src/db/migrations.cpp
+    src/repos/config_repository.cpp
+    src/repos/device_repository.cpp
+    src/repos/product_repository.cpp
+    src/repos/sale_repository.cpp
+    src/repos/stock_repository.cpp
 )
 target_include_directories(scanersito_core PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/include)
 target_link_libraries(scanersito_core PRIVATE sqlite3)

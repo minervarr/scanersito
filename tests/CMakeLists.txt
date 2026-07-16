@@ -4,6 +4,7 @@ add_executable(scanersito_tests
     money_test.cpp
     db_test.cpp
     migration_test.cpp
+    repos_test.cpp
 )
 target_link_libraries(scanersito_tests PRIVATE scanersito_core)
 if(MSVC)
