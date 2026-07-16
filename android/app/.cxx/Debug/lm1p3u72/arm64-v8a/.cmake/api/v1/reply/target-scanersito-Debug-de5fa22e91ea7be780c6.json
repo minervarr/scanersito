@@ -1,0 +1,534 @@
+{
+	"artifacts" : 
+	[
+		{
+			"path" : "C:/Users/incxiuefb/Documents/Files/scanersito/android/app/build/intermediates/cxx/Debug/lm1p3u72/obj/arm64-v8a/libscanersito.so"
+		}
+	],
+	"backtrace" : 1,
+	"backtraceGraph" : 
+	{
+		"commands" : 
+		[
+			"add_library",
+			"target_link_options",
+			"target_link_libraries",
+			"add_dependencies",
+			"target_compile_options",
+			"target_include_directories"
+		],
+		"files" : 
+		[
+			"CMakeLists.txt"
+		],
+		"nodes" : 
+		[
+			{
+				"file" : 0
+			},
+			{
+				"command" : 0,
+				"file" : 0,
+				"line" : 53,
+				"parent" : 0
+			},
+			{
+				"command" : 1,
+				"file" : 0,
+				"line" : 83,
+				"parent" : 0
+			},
+			{
+				"command" : 2,
+				"file" : 0,
+				"line" : 73,
+				"parent" : 0
+			},
+			{
+				"command" : 3,
+				"file" : 0,
+				"line" : 60,
+				"parent" : 0
+			},
+			{
+				"command" : 4,
+				"file" : 0,
+				"line" : 68,
+				"parent" : 0
+			},
+			{
+				"command" : 5,
+				"file" : 0,
+				"line" : 62,
+				"parent" : 0
+			}
+		]
+	},
+	"compileGroups" : 
+	[
+		{
+			"compileCommandFragments" : 
+			[
+				{
+					"fragment" : "-g -DANDROID -fdata-sections -ffunction-sections -funwind-tables -fstack-protector-strong -no-canonical-prefixes -D_FORTIFY_SOURCE=2 -Wformat -Werror=format-security  -fexceptions -frtti -fno-limit-debug-info  -fPIC"
+				},
+				{
+					"backtrace" : 5,
+					"fragment" : "-std=c++17"
+				},
+				{
+					"backtrace" : 5,
+					"fragment" : "-O2"
+				},
+				{
+					"fragment" : "-std=gnu++17"
+				}
+			],
+			"defines" : 
+			[
+				{
+					"backtrace" : 3,
+					"define" : "MSDFGEN_COPYRIGHT_YEAR=2026"
+				},
+				{
+					"backtrace" : 3,
+					"define" : "MSDFGEN_DISABLE_PNG"
+				},
+				{
+					"backtrace" : 3,
+					"define" : "MSDFGEN_DISABLE_SVG"
+				},
+				{
+					"backtrace" : 3,
+					"define" : "MSDFGEN_EXTENSIONS"
+				},
+				{
+					"backtrace" : 3,
+					"define" : "MSDFGEN_EXT_PUBLIC="
+				},
+				{
+					"backtrace" : 3,
+					"define" : "MSDFGEN_PUBLIC="
+				},
+				{
+					"backtrace" : 3,
+					"define" : "MSDFGEN_USE_CPP11"
+				},
+				{
+					"backtrace" : 3,
+					"define" : "MSDFGEN_VERSION=1.13.0"
+				},
+				{
+					"backtrace" : 3,
+					"define" : "MSDFGEN_VERSION_MAJOR=1"
+				},
+				{
+					"backtrace" : 3,
+					"define" : "MSDFGEN_VERSION_MINOR=13"
+				},
+				{
+					"backtrace" : 3,
+					"define" : "MSDFGEN_VERSION_REVISION=0"
+				},
+				{
+					"define" : "scanersito_EXPORTS"
+				}
+			],
+			"includes" : 
+			[
+				{
+					"backtrace" : 6,
+					"path" : "C:/PPProgam/android_sdk/ndk/29.0.14206865/sources/android/native_app_glue"
+				},
+				{
+					"backtrace" : 6,
+					"path" : "C:/Users/incxiuefb/Documents/Files/scanersito/android/src"
+				},
+				{
+					"backtrace" : 6,
+					"path" : "C:/Users/incxiuefb/Documents/Files/scanersito/android/../framework/vk_canvas/platform/android"
+				},
+				{
+					"backtrace" : 3,
+					"path" : "C:/Users/incxiuefb/Documents/Files/scanersito/framework/vk_canvas/core"
+				},
+				{
+					"backtrace" : 3,
+					"path" : "C:/Users/incxiuefb/Documents/Files/scanersito/framework/vk_canvas/first_party/vulkan_font_engine/core"
+				},
+				{
+					"backtrace" : 3,
+					"path" : "C:/Users/incxiuefb/Documents/Files/scanersito/android/app/.cxx/Debug/lm1p3u72/arm64-v8a/freetype/include"
+				},
+				{
+					"backtrace" : 3,
+					"path" : "C:/Users/incxiuefb/Documents/Files/scanersito/framework/vk_canvas/first_party/vulkan_font_engine/third_party/freetype/include"
+				},
+				{
+					"backtrace" : 3,
+					"path" : "C:/Users/incxiuefb/Documents/Files/scanersito/framework/vk_canvas/first_party/vulkan_font_engine/third_party/msdfgen"
+				},
+				{
+					"backtrace" : 3,
+					"path" : "C:/Users/incxiuefb/Documents/Files/scanersito/framework/vk_canvas/first_party/img_decode_kit/core"
+				},
+				{
+					"backtrace" : 3,
+					"path" : "C:/Users/incxiuefb/Documents/Files/scanersito/core/include"
+				},
+				{
+					"backtrace" : 3,
+					"path" : "C:/Users/incxiuefb/Documents/Files/scanersito/net/include"
+				},
+				{
+					"backtrace" : 3,
+					"path" : "C:/Users/incxiuefb/Documents/Files/scanersito/net/../third_party/httplib"
+				},
+				{
+					"backtrace" : 3,
+					"path" : "C:/Users/incxiuefb/Documents/Files/scanersito/net/../third_party/json"
+				}
+			],
+			"language" : "CXX",
+			"languageStandard" : 
+			{
+				"backtraces" : 
+				[
+					3,
+					3
+				],
+				"standard" : "17"
+			},
+			"sourceIndexes" : 
+			[
+				0,
+				1,
+				2
+			],
+			"sysroot" : 
+			{
+				"path" : "C:/PPProgam/android_sdk/ndk/29.0.14206865/toolchains/llvm/prebuilt/windows-x86_64/sysroot"
+			}
+		},
+		{
+			"compileCommandFragments" : 
+			[
+				{
+					"fragment" : "-g -DANDROID -fdata-sections -ffunction-sections -funwind-tables -fstack-protector-strong -no-canonical-prefixes -D_FORTIFY_SOURCE=2 -Wformat -Werror=format-security  -fno-limit-debug-info  -fPIC"
+				},
+				{
+					"backtrace" : 5,
+					"fragment" : "-O2"
+				}
+			],
+			"defines" : 
+			[
+				{
+					"backtrace" : 3,
+					"define" : "MSDFGEN_COPYRIGHT_YEAR=2026"
+				},
+				{
+					"backtrace" : 3,
+					"define" : "MSDFGEN_DISABLE_PNG"
+				},
+				{
+					"backtrace" : 3,
+					"define" : "MSDFGEN_DISABLE_SVG"
+				},
+				{
+					"backtrace" : 3,
+					"define" : "MSDFGEN_EXTENSIONS"
+				},
+				{
+					"backtrace" : 3,
+					"define" : "MSDFGEN_EXT_PUBLIC="
+				},
+				{
+					"backtrace" : 3,
+					"define" : "MSDFGEN_PUBLIC="
+				},
+				{
+					"backtrace" : 3,
+					"define" : "MSDFGEN_USE_CPP11"
+				},
+				{
+					"backtrace" : 3,
+					"define" : "MSDFGEN_VERSION=1.13.0"
+				},
+				{
+					"backtrace" : 3,
+					"define" : "MSDFGEN_VERSION_MAJOR=1"
+				},
+				{
+					"backtrace" : 3,
+					"define" : "MSDFGEN_VERSION_MINOR=13"
+				},
+				{
+					"backtrace" : 3,
+					"define" : "MSDFGEN_VERSION_REVISION=0"
+				},
+				{
+					"define" : "scanersito_EXPORTS"
+				}
+			],
+			"includes" : 
+			[
+				{
+					"backtrace" : 6,
+					"path" : "C:/PPProgam/android_sdk/ndk/29.0.14206865/sources/android/native_app_glue"
+				},
+				{
+					"backtrace" : 6,
+					"path" : "C:/Users/incxiuefb/Documents/Files/scanersito/android/src"
+				},
+				{
+					"backtrace" : 6,
+					"path" : "C:/Users/incxiuefb/Documents/Files/scanersito/android/../framework/vk_canvas/platform/android"
+				},
+				{
+					"backtrace" : 3,
+					"path" : "C:/Users/incxiuefb/Documents/Files/scanersito/framework/vk_canvas/core"
+				},
+				{
+					"backtrace" : 3,
+					"path" : "C:/Users/incxiuefb/Documents/Files/scanersito/framework/vk_canvas/first_party/vulkan_font_engine/core"
+				},
+				{
+					"backtrace" : 3,
+					"path" : "C:/Users/incxiuefb/Documents/Files/scanersito/android/app/.cxx/Debug/lm1p3u72/arm64-v8a/freetype/include"
+				},
+				{
+					"backtrace" : 3,
+					"path" : "C:/Users/incxiuefb/Documents/Files/scanersito/framework/vk_canvas/first_party/vulkan_font_engine/third_party/freetype/include"
+				},
+				{
+					"backtrace" : 3,
+					"path" : "C:/Users/incxiuefb/Documents/Files/scanersito/framework/vk_canvas/first_party/vulkan_font_engine/third_party/msdfgen"
+				},
+				{
+					"backtrace" : 3,
+					"path" : "C:/Users/incxiuefb/Documents/Files/scanersito/framework/vk_canvas/first_party/img_decode_kit/core"
+				},
+				{
+					"backtrace" : 3,
+					"path" : "C:/Users/incxiuefb/Documents/Files/scanersito/core/include"
+				},
+				{
+					"backtrace" : 3,
+					"path" : "C:/Users/incxiuefb/Documents/Files/scanersito/net/include"
+				},
+				{
+					"backtrace" : 3,
+					"path" : "C:/Users/incxiuefb/Documents/Files/scanersito/net/../third_party/httplib"
+				},
+				{
+					"backtrace" : 3,
+					"path" : "C:/Users/incxiuefb/Documents/Files/scanersito/net/../third_party/json"
+				}
+			],
+			"language" : "C",
+			"sourceIndexes" : 
+			[
+				3
+			],
+			"sysroot" : 
+			{
+				"path" : "C:/PPProgam/android_sdk/ndk/29.0.14206865/toolchains/llvm/prebuilt/windows-x86_64/sysroot"
+			}
+		}
+	],
+	"dependencies" : 
+	[
+		{
+			"backtrace" : 3,
+			"id" : "vk_canvas_core::@f14af80ae356ce6a498d"
+		},
+		{
+			"backtrace" : 4,
+			"id" : "compile_shared_shaders::@6890427a1f51a3e7e1df"
+		},
+		{
+			"backtrace" : 4,
+			"id" : "compile_shaders::@6890427a1f51a3e7e1df"
+		},
+		{
+			"backtrace" : 3,
+			"id" : "vk_font_core::@6e91a8e96967983e100c"
+		},
+		{
+			"backtrace" : 3,
+			"id" : "msdfgen-core::@bb91f0987595ecba42f4"
+		},
+		{
+			"backtrace" : 3,
+			"id" : "freetype::@96957e95d729942f8bb0"
+		},
+		{
+			"backtrace" : 3,
+			"id" : "msdfgen-ext::@bb91f0987595ecba42f4"
+		},
+		{
+			"backtrace" : 3,
+			"id" : "img_decode_kit::@aa8752befca6ad79ab06"
+		},
+		{
+			"backtrace" : 3,
+			"id" : "sqlite3::@67664483256e4dfea371"
+		},
+		{
+			"backtrace" : 3,
+			"id" : "scanersito_core::@0361b550195da2eb2875"
+		},
+		{
+			"backtrace" : 3,
+			"id" : "scanersito_net::@93fd14672d68dec3d774"
+		}
+	],
+	"id" : "scanersito::@6890427a1f51a3e7e1df",
+	"link" : 
+	{
+		"commandFragments" : 
+		[
+			{
+				"fragment" : "-static-libstdc++ -Wl,--build-id=sha1 -Wl,--no-rosegment -Wl,--no-undefined-version -Wl,--fatal-warnings -Wl,--no-undefined -Qunused-arguments",
+				"role" : "flags"
+			},
+			{
+				"backtrace" : 2,
+				"fragment" : "-u",
+				"role" : "flags"
+			},
+			{
+				"backtrace" : 2,
+				"fragment" : "ANativeActivity_onCreate",
+				"role" : "flags"
+			},
+			{
+				"backtrace" : 3,
+				"fragment" : "vk_canvas_core\\libvk_canvas_core.a",
+				"role" : "libraries"
+			},
+			{
+				"backtrace" : 3,
+				"fragment" : "scanersito_core\\libscanersito_core.a",
+				"role" : "libraries"
+			},
+			{
+				"backtrace" : 3,
+				"fragment" : "scanersito_net\\libscanersito_net.a",
+				"role" : "libraries"
+			},
+			{
+				"backtrace" : 3,
+				"fragment" : "-landroid",
+				"role" : "libraries"
+			},
+			{
+				"backtrace" : 3,
+				"fragment" : "-llog",
+				"role" : "libraries"
+			},
+			{
+				"backtrace" : 3,
+				"fragment" : "-lvulkan",
+				"role" : "libraries"
+			},
+			{
+				"fragment" : "vk_font_core\\libvk_font_core.a",
+				"role" : "libraries"
+			},
+			{
+				"backtrace" : 3,
+				"fragment" : "-landroid",
+				"role" : "libraries"
+			},
+			{
+				"backtrace" : 3,
+				"fragment" : "-llog",
+				"role" : "libraries"
+			},
+			{
+				"fragment" : "msdfgen\\libmsdfgen-ext.a",
+				"role" : "libraries"
+			},
+			{
+				"fragment" : "freetype\\libfreetyped.a",
+				"role" : "libraries"
+			},
+			{
+				"fragment" : "msdfgen\\libmsdfgen-core.a",
+				"role" : "libraries"
+			},
+			{
+				"fragment" : "img_decode_kit\\libimg_decode_kit.a",
+				"role" : "libraries"
+			},
+			{
+				"backtrace" : 3,
+				"fragment" : "scanersito_core\\libscanersito_core.a",
+				"role" : "libraries"
+			},
+			{
+				"fragment" : "sqlite3\\libsqlite3.a",
+				"role" : "libraries"
+			},
+			{
+				"fragment" : "-latomic -lm",
+				"role" : "libraries"
+			}
+		],
+		"language" : "CXX",
+		"sysroot" : 
+		{
+			"path" : "C:/PPProgam/android_sdk/ndk/29.0.14206865/toolchains/llvm/prebuilt/windows-x86_64/sysroot"
+		}
+	},
+	"name" : "scanersito",
+	"nameOnDisk" : "libscanersito.so",
+	"paths" : 
+	{
+		"build" : ".",
+		"source" : "."
+	},
+	"sourceGroups" : 
+	[
+		{
+			"name" : "Source Files",
+			"sourceIndexes" : 
+			[
+				0,
+				1,
+				2,
+				3
+			]
+		}
+	],
+	"sources" : 
+	[
+		{
+			"backtrace" : 1,
+			"compileGroupIndex" : 0,
+			"path" : "src/main.cc",
+			"sourceGroupIndex" : 0
+		},
+		{
+			"backtrace" : 1,
+			"compileGroupIndex" : 0,
+			"path" : "src/app.cc",
+			"sourceGroupIndex" : 0
+		},
+		{
+			"backtrace" : 1,
+			"compileGroupIndex" : 0,
+			"path" : "C:/Users/incxiuefb/Documents/Files/scanersito/framework/vk_canvas/platform/android/android_platform.cc",
+			"sourceGroupIndex" : 0
+		},
+		{
+			"backtrace" : 1,
+			"compileGroupIndex" : 1,
+			"path" : "C:/PPProgam/android_sdk/ndk/29.0.14206865/sources/android/native_app_glue/android_native_app_glue.c",
+			"sourceGroupIndex" : 0
+		}
+	],
+	"type" : "SHARED_LIBRARY"
+}

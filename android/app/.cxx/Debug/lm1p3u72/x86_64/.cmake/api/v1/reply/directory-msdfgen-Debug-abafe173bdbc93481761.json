@@ -1,0 +1,14 @@
+{
+	"backtraceGraph" : 
+	{
+		"commands" : [],
+		"files" : [],
+		"nodes" : []
+	},
+	"installers" : [],
+	"paths" : 
+	{
+		"build" : "msdfgen",
+		"source" : "C:/Users/incxiuefb/Documents/Files/scanersito/framework/vk_canvas/first_party/vulkan_font_engine/third_party/msdfgen"
+	}
+}

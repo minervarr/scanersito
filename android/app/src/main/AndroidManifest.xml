@@ -1,0 +1,24 @@
+<?xml version="1.0" encoding="utf-8"?>
+<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+
+    <!-- LAN client: talks HTTP (no TLS) to `scanersito serve` on the shop's
+         offline router, so cleartext must be allowed explicitly. -->
+    <uses-permission android:name="android.permission.INTERNET" />
+
+    <application
+        android:label="scanersito"
+        android:usesCleartextTraffic="true">
+        <activity
+            android:name="android.app.NativeActivity"
+            android:configChanges="orientation|screenSize|keyboardHidden"
+            android:label="scanersito">
+            <meta-data
+                android:name="android.app.lib_name"
+                android:value="scanersito" />
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+        </activity>
+    </application>
+</manifest>

@@ -1,0 +1,325 @@
+{
+	"configurations" : 
+	[
+		{
+			"directories" : 
+			[
+				{
+					"build" : ".",
+					"childIndexes" : 
+					[
+						1,
+						6,
+						7,
+						8
+					],
+					"hasInstallRule" : true,
+					"jsonFile" : "directory-.-Debug-d0094a50bb2071803777.json",
+					"minimumCMakeVersion" : 
+					{
+						"string" : "3.10.0"
+					},
+					"projectIndex" : 0,
+					"source" : ".",
+					"targetIndexes" : 
+					[
+						0,
+						1,
+						6
+					]
+				},
+				{
+					"build" : "vk_canvas_core",
+					"childIndexes" : 
+					[
+						2,
+						5
+					],
+					"hasInstallRule" : true,
+					"jsonFile" : "directory-vk_canvas_core-Debug-3604d98b5adce09899b7.json",
+					"minimumCMakeVersion" : 
+					{
+						"string" : "3.10.0"
+					},
+					"parentIndex" : 0,
+					"projectIndex" : 0,
+					"source" : "C:/Users/incxiuefb/Documents/Files/scanersito/framework/vk_canvas/core",
+					"targetIndexes" : 
+					[
+						10
+					]
+				},
+				{
+					"build" : "vk_font_core",
+					"childIndexes" : 
+					[
+						3,
+						4
+					],
+					"hasInstallRule" : true,
+					"jsonFile" : "directory-vk_font_core-Debug-f383610f3006d6da8671.json",
+					"minimumCMakeVersion" : 
+					{
+						"string" : "3.10.0"
+					},
+					"parentIndex" : 1,
+					"projectIndex" : 0,
+					"source" : "C:/Users/incxiuefb/Documents/Files/scanersito/framework/vk_canvas/first_party/vulkan_font_engine/core",
+					"targetIndexes" : 
+					[
+						11
+					]
+				},
+				{
+					"build" : "freetype",
+					"hasInstallRule" : true,
+					"jsonFile" : "directory-freetype-Debug-9e2c2d8ff9191bba149d.json",
+					"minimumCMakeVersion" : 
+					{
+						"string" : "3.12"
+					},
+					"parentIndex" : 2,
+					"projectIndex" : 1,
+					"source" : "C:/Users/incxiuefb/Documents/Files/scanersito/framework/vk_canvas/first_party/vulkan_font_engine/third_party/freetype",
+					"targetIndexes" : 
+					[
+						2
+					]
+				},
+				{
+					"build" : "msdfgen",
+					"jsonFile" : "directory-msdfgen-Debug-abafe173bdbc93481761.json",
+					"minimumCMakeVersion" : 
+					{
+						"string" : "3.15"
+					},
+					"parentIndex" : 2,
+					"projectIndex" : 2,
+					"source" : "C:/Users/incxiuefb/Documents/Files/scanersito/framework/vk_canvas/first_party/vulkan_font_engine/third_party/msdfgen",
+					"targetIndexes" : 
+					[
+						4,
+						5
+					]
+				},
+				{
+					"build" : "img_decode_kit",
+					"jsonFile" : "directory-img_decode_kit-Debug-b86617c39ee2b6d160c2.json",
+					"minimumCMakeVersion" : 
+					{
+						"string" : "3.10.0"
+					},
+					"parentIndex" : 1,
+					"projectIndex" : 0,
+					"source" : "C:/Users/incxiuefb/Documents/Files/scanersito/framework/vk_canvas/first_party/img_decode_kit/core",
+					"targetIndexes" : 
+					[
+						3
+					]
+				},
+				{
+					"build" : "sqlite3",
+					"jsonFile" : "directory-sqlite3-Debug-7a58caa35ccf9248ab8f.json",
+					"minimumCMakeVersion" : 
+					{
+						"string" : "3.10.0"
+					},
+					"parentIndex" : 0,
+					"projectIndex" : 0,
+					"source" : "C:/Users/incxiuefb/Documents/Files/scanersito/third_party/sqlite3",
+					"targetIndexes" : 
+					[
+						9
+					]
+				},
+				{
+					"build" : "scanersito_core",
+					"jsonFile" : "directory-scanersito_core-Debug-65c49fcecdd63c1170c5.json",
+					"minimumCMakeVersion" : 
+					{
+						"string" : "3.10.0"
+					},
+					"parentIndex" : 0,
+					"projectIndex" : 0,
+					"source" : "C:/Users/incxiuefb/Documents/Files/scanersito/core",
+					"targetIndexes" : 
+					[
+						7
+					]
+				},
+				{
+					"build" : "scanersito_net",
+					"jsonFile" : "directory-scanersito_net-Debug-4db6acf79bb0ee70262d.json",
+					"minimumCMakeVersion" : 
+					{
+						"string" : "3.10.0"
+					},
+					"parentIndex" : 0,
+					"projectIndex" : 0,
+					"source" : "C:/Users/incxiuefb/Documents/Files/scanersito/net",
+					"targetIndexes" : 
+					[
+						8
+					]
+				}
+			],
+			"name" : "Debug",
+			"projects" : 
+			[
+				{
+					"childIndexes" : 
+					[
+						1,
+						2
+					],
+					"directoryIndexes" : 
+					[
+						0,
+						1,
+						2,
+						5,
+						6,
+						7,
+						8
+					],
+					"name" : "scanersito_android",
+					"targetIndexes" : 
+					[
+						0,
+						1,
+						3,
+						6,
+						7,
+						8,
+						9,
+						10,
+						11
+					]
+				},
+				{
+					"directoryIndexes" : 
+					[
+						3
+					],
+					"name" : "freetype",
+					"parentIndex" : 0,
+					"targetIndexes" : 
+					[
+						2
+					]
+				},
+				{
+					"directoryIndexes" : 
+					[
+						4
+					],
+					"name" : "msdfgen",
+					"parentIndex" : 0,
+					"targetIndexes" : 
+					[
+						4,
+						5
+					]
+				}
+			],
+			"targets" : 
+			[
+				{
+					"directoryIndex" : 0,
+					"id" : "compile_shaders::@6890427a1f51a3e7e1df",
+					"jsonFile" : "target-compile_shaders-Debug-883ad301fa1149a1c8a7.json",
+					"name" : "compile_shaders",
+					"projectIndex" : 0
+				},
+				{
+					"directoryIndex" : 0,
+					"id" : "compile_shared_shaders::@6890427a1f51a3e7e1df",
+					"jsonFile" : "target-compile_shared_shaders-Debug-8b15ae47b33fdaa98671.json",
+					"name" : "compile_shared_shaders",
+					"projectIndex" : 0
+				},
+				{
+					"directoryIndex" : 3,
+					"id" : "freetype::@96957e95d729942f8bb0",
+					"jsonFile" : "target-freetype-Debug-e8bf9c11c58385157592.json",
+					"name" : "freetype",
+					"projectIndex" : 1
+				},
+				{
+					"directoryIndex" : 5,
+					"id" : "img_decode_kit::@aa8752befca6ad79ab06",
+					"jsonFile" : "target-img_decode_kit-Debug-398c86a8f937dc255211.json",
+					"name" : "img_decode_kit",
+					"projectIndex" : 0
+				},
+				{
+					"directoryIndex" : 4,
+					"id" : "msdfgen-core::@bb91f0987595ecba42f4",
+					"jsonFile" : "target-msdfgen-core-Debug-062f9953a233df221c16.json",
+					"name" : "msdfgen-core",
+					"projectIndex" : 2
+				},
+				{
+					"directoryIndex" : 4,
+					"id" : "msdfgen-ext::@bb91f0987595ecba42f4",
+					"jsonFile" : "target-msdfgen-ext-Debug-ca53c2248ebacc9f1532.json",
+					"name" : "msdfgen-ext",
+					"projectIndex" : 2
+				},
+				{
+					"directoryIndex" : 0,
+					"id" : "scanersito::@6890427a1f51a3e7e1df",
+					"jsonFile" : "target-scanersito-Debug-de5fa22e91ea7be780c6.json",
+					"name" : "scanersito",
+					"projectIndex" : 0
+				},
+				{
+					"directoryIndex" : 7,
+					"id" : "scanersito_core::@0361b550195da2eb2875",
+					"jsonFile" : "target-scanersito_core-Debug-711330ccbbf271c78170.json",
+					"name" : "scanersito_core",
+					"projectIndex" : 0
+				},
+				{
+					"directoryIndex" : 8,
+					"id" : "scanersito_net::@93fd14672d68dec3d774",
+					"jsonFile" : "target-scanersito_net-Debug-847839fa0214565bc0fd.json",
+					"name" : "scanersito_net",
+					"projectIndex" : 0
+				},
+				{
+					"directoryIndex" : 6,
+					"id" : "sqlite3::@67664483256e4dfea371",
+					"jsonFile" : "target-sqlite3-Debug-af3f47a5f2a67861db88.json",
+					"name" : "sqlite3",
+					"projectIndex" : 0
+				},
+				{
+					"directoryIndex" : 1,
+					"id" : "vk_canvas_core::@f14af80ae356ce6a498d",
+					"jsonFile" : "target-vk_canvas_core-Debug-df7c73f31249ec210c89.json",
+					"name" : "vk_canvas_core",
+					"projectIndex" : 0
+				},
+				{
+					"directoryIndex" : 2,
+					"id" : "vk_font_core::@6e91a8e96967983e100c",
+					"jsonFile" : "target-vk_font_core-Debug-a074827682a5e52250e7.json",
+					"name" : "vk_font_core",
+					"projectIndex" : 0
+				}
+			]
+		}
+	],
+	"kind" : "codemodel",
+	"paths" : 
+	{
+		"build" : "C:/Users/incxiuefb/Documents/Files/scanersito/android/app/.cxx/Debug/lm1p3u72/arm64-v8a",
+		"source" : "C:/Users/incxiuefb/Documents/Files/scanersito/android"
+	},
+	"version" : 
+	{
+		"major" : 2,
+		"minor" : 3
+	}
+}
