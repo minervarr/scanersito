@@ -87,7 +87,11 @@ vk_canvas engine (submodule at `framework/vk_canvas`) + scanersito
       HID-POS frames decoded (status `04 10 83`, data `11 10 03` + ASCII + CR)
 - [ ] Phone e2e against a live server on the shop LAN: full sale recorded
       and visible in the server's `report today` (user-run)
-- [ ] Intake screen (register role) + product registration on the phone
+- [x] Intake mode on the phone (VENTA/INGRESO toggle): scan unknown ->
+      register on the fly (QWERTY form: name + price), known -> quantity
+      prompt -> stock intake; activity log
+- [ ] Purchase-cost tracking (owner request): migration v3 adding
+      unit_cost_minor to stock_movements + form field + API field
 - [ ] Reconnect/change-server UI (today: clear app data to re-run Connect)
 
 ## Phase 3 — `framework/` + `gui/` (Vulkan UI)

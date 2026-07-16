@@ -22,13 +22,21 @@ public:
     void run();
 
 private:
-    enum class Screen { Connect, Sale };
+    // Sale = charge customers. Intake = build the inventory on the fly:
+    // scan -> unknown products get registered (Form), known ones get stock
+    // added (Qty). Form/Qty are intake sub-screens.
+    enum class Screen { Connect, Sale, Intake, Form, Qty };
 
     // Tap-target actions. Digits use their own value (0-9).
     enum Action : int {
         ActDot = 10, ActColon, ActBackspace, ActConnect,
         ActPayCash, ActPayYape, ActCancelSale, ActUsb,
-        ActRowBase = 100, // + line index: decrement that cart line
+        ActMode,                      // toggle VENTA <-> INGRESO
+        ActFieldName, ActFieldPrice,  // focus a form field
+        ActSave, ActFormCancel,       // form / qty confirm + abort
+        ActQtyOk,
+        ActRowBase  = 100,  // + line index: decrement that cart line
+        ActCharBase = 1000, // + ASCII char: on-screen keyboard key
     };
 
     struct Hit {
@@ -54,6 +62,15 @@ private:
     core::Cart  cart_;
     std::string scan_buffer_;   // digits typed/scanned, submitted on Enter
 
+    // Intake state: the product being registered / stocked.
+    std::string form_barcode_;
+    std::string form_name_;
+    std::string form_price_;
+    bool        form_price_focused_ = false;
+    std::string qty_input_;          // quantity prompt buffer ("" -> 1)
+    std::string qty_product_name_;
+    std::vector<std::string> intake_log_; // newest first, capped
+
     // One-line status strip: what just happened, color-coded.
     std::string status_;
     int         status_kind_ = 0; // 0 dim, 1 ok/green, 2 warn/yellow, 3 error/red
@@ -72,6 +89,11 @@ private:
     // screens
     void draw_connect(Canvas& c);
     void draw_sale(Canvas& c);
+    void draw_intake(Canvas& c);
+    void draw_form(Canvas& c);
+    void draw_qty(Canvas& c);
+    void draw_header(Canvas& c);   // title + mode toggle + USB (Sale/Intake)
+    void draw_numpad(Canvas& c, float y, float h_area); // digits+dot+DEL grid
     void add_hit(float x, float y, float w, float h, int action);
 
     // input
@@ -83,6 +105,10 @@ private:
     void try_connect();
     void submit_barcode(const std::string& code);
     void complete_sale(const char* payment_code);
+    void form_char(char c);          // typed char -> focused field
+    void save_form();                // register product, go to Qty
+    void confirm_qty();              // intake the quantity, back to Intake
+    void log_intake(const std::string& line);
     void try_open_scanner(bool user_initiated);
     void poll_scanner();
 

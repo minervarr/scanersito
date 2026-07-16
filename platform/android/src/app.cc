@@ -199,21 +199,44 @@ void App::key(int keycode)
     else if (keycode == AKEYCODE_SEMICOLON)
         c = ':';
 
+    // Letters, for the registration form via an OTG keyboard.
+    if (!c && keycode >= AKEYCODE_A && keycode <= AKEYCODE_Z)
+        c = static_cast<char>('A' + (keycode - AKEYCODE_A));
+    if (!c && keycode == AKEYCODE_SPACE)
+        c = ' ';
+
     bool enter = keycode == AKEYCODE_ENTER || keycode == AKEYCODE_NUMPAD_ENTER;
     bool del   = keycode == AKEYCODE_DEL;
 
-    if (screen_ == Screen::Connect) {
-        if (c)     ip_input_.push_back(c);
-        if (del && !ip_input_.empty()) ip_input_.pop_back();
-        if (enter) try_connect();
-    } else {
-        if (c >= '0' && c <= '9') scan_buffer_.push_back(c);
-        if (del && !scan_buffer_.empty()) scan_buffer_.pop_back();
-        if (enter && !scan_buffer_.empty()) {
-            std::string code;
-            code.swap(scan_buffer_);
-            submit_barcode(code);
-        }
+    switch (screen_) {
+        case Screen::Connect:
+            if (c && (c == '.' || c == ':' || (c >= '0' && c <= '9')))
+                ip_input_.push_back(c);
+            if (del && !ip_input_.empty()) ip_input_.pop_back();
+            if (enter) try_connect();
+            break;
+        case Screen::Form:
+            if (c)     form_char(c);
+            if (del) {
+                std::string& f = form_price_focused_ ? form_price_ : form_name_;
+                if (!f.empty()) f.pop_back();
+            }
+            if (enter) save_form();
+            break;
+        case Screen::Qty:
+            if (c >= '0' && c <= '9') qty_input_.push_back(c);
+            if (del && !qty_input_.empty()) qty_input_.pop_back();
+            if (enter) confirm_qty();
+            break;
+        default: // Sale & Intake: digits build the barcode, Enter submits
+            if (c >= '0' && c <= '9') scan_buffer_.push_back(c);
+            if (del && !scan_buffer_.empty()) scan_buffer_.pop_back();
+            if (enter && !scan_buffer_.empty()) {
+                std::string code;
+                code.swap(scan_buffer_);
+                submit_barcode(code);
+            }
+            break;
     }
 }
 
@@ -231,7 +254,43 @@ void App::act(int action)
         return;
     }
 
+    if (screen_ == Screen::Form) {
+        if (action >= ActCharBase)         form_char(static_cast<char>(action - ActCharBase));
+        else if (action == ActBackspace) {
+            std::string& f = form_price_focused_ ? form_price_ : form_name_;
+            if (!f.empty()) f.pop_back();
+        }
+        else if (action == ActFieldName)   form_price_focused_ = false;
+        else if (action == ActFieldPrice)  form_price_focused_ = true;
+        else if (action == ActSave)        save_form();
+        else if (action == ActFormCancel) {
+            screen_ = Screen::Intake;
+            set_status("Registro cancelado", 2);
+        }
+        return;
+    }
+
+    if (screen_ == Screen::Qty) {
+        if (action >= ActCharBase) {
+            char c = static_cast<char>(action - ActCharBase);
+            if (c >= '0' && c <= '9') qty_input_.push_back(c);
+        }
+        else if (action == ActBackspace && !qty_input_.empty()) qty_input_.pop_back();
+        else if (action == ActQtyOk)      confirm_qty();
+        else if (action == ActFormCancel) {
+            screen_ = Screen::Intake;
+            set_status("Ingreso cancelado", 2);
+        }
+        return;
+    }
+
     switch (action) {
+        case ActMode:
+            screen_ = (screen_ == Screen::Sale) ? Screen::Intake : Screen::Sale;
+            set_status(screen_ == Screen::Sale
+                           ? "Modo VENTA"
+                           : "Modo INGRESO: escanea para registrar/abastecer", 0);
+            return;
         case ActPayCash:    complete_sale("cash"); break;
         case ActPayYape:    complete_sale("yape"); break;
         case ActCancelSale:
@@ -293,8 +352,31 @@ void App::submit_barcode(const std::string& code)
     if (!backend_) return;
     try {
         auto product = backend_->lookup_product(code);
+
+        if (screen_ == Screen::Intake) {
+            // Building the inventory: unknown -> register it right here;
+            // known -> straight to "how many arrived?".
+            if (!product) {
+                form_barcode_       = code;
+                form_name_.clear();
+                form_price_.clear();
+                form_price_focused_ = false;
+                screen_             = Screen::Form;
+                set_status("Nuevo producto " + code, 0);
+            } else {
+                qty_product_name_ = product->name;
+                form_barcode_     = code;
+                qty_input_.clear();
+                screen_ = Screen::Qty;
+                set_status("Stock actual: " +
+                           std::to_string(product->stock_cached), 0);
+            }
+            return;
+        }
+
+        // Sale mode.
         if (!product) {
-            set_status("No registrado: " + code, 2);
+            set_status("No registrado: " + code + " (usa modo INGRESO)", 2);
             return;
         }
         if (!product->current_price) {
@@ -312,6 +394,67 @@ void App::submit_barcode(const std::string& code)
     } catch (const std::exception& e) {
         set_status(e.what(), 3);
     }
+}
+
+void App::form_char(char c)
+{
+    if (form_price_focused_) {
+        if ((c >= '0' && c <= '9') || c == '.')
+            form_price_.push_back(c);
+    } else if (form_name_.size() < 40) {
+        form_name_.push_back(c);
+    }
+}
+
+void App::save_form()
+{
+    if (form_name_.empty()) {
+        set_status("Falta el nombre", 2);
+        return;
+    }
+    auto price = core::Money::parse(form_price_);
+    if (!form_price_.empty() && !price) {
+        set_status("Precio invalido (ej. 3.50)", 2);
+        return;
+    }
+    try {
+        backend_->register_product(form_name_, "", 0, "", form_barcode_, price);
+        log_intake("REG  " + form_name_ +
+                   (price ? "  " + fmt_money(*price) : "  (sin precio)"));
+        qty_product_name_ = form_name_;
+        qty_input_.clear();
+        screen_ = Screen::Qty;
+        set_status("Registrado. Cuantos llegaron?", 1);
+    } catch (const core::BackendError& e) {
+        set_status(e.what(), 3);
+    }
+}
+
+void App::confirm_qty()
+{
+    int64_t qty = qty_input_.empty() ? 1 : std::strtoll(qty_input_.c_str(), nullptr, 10);
+    if (qty < 1) {
+        set_status("Cantidad invalida", 2);
+        return;
+    }
+    try {
+        auto p = backend_->intake(form_barcode_, qty, "movil");
+        if (p) {
+            log_intake("+" + std::to_string(qty) + "  " + p->name +
+                       "  (stock " + std::to_string(p->stock_cached) + ")");
+            set_status(p->name + ": stock " + std::to_string(p->stock_cached), 1);
+        }
+        screen_ = Screen::Intake;
+    } catch (const core::BackendError& e) {
+        set_status(e.what(), 3);
+    }
+}
+
+void App::log_intake(const std::string& line)
+{
+    intake_log_.insert(intake_log_.begin(), line);
+    if (intake_log_.size() > 10)
+        intake_log_.resize(10);
 }
 
 void App::complete_sale(const char* payment_code)
@@ -370,7 +513,9 @@ void App::try_open_scanner(bool user_initiated)
 
 void App::poll_scanner()
 {
-    if (screen_ != Screen::Sale)
+    // Scan-driven screens only — a trigger pull while typing in the Form/Qty
+    // sub-screens must not yank the flow away.
+    if (screen_ != Screen::Sale && screen_ != Screen::Intake)
         return;
 
     // Keep trying quietly (~every 2 s) until the scanner appears, so plugging
@@ -514,25 +659,60 @@ void App::draw_connect(Canvas& c)
     add_hit(cx, ry, cw, bh, ActConnect);
 }
 
-void App::draw_sale(Canvas& c)
+// Header shared by Sale and Intake: title, mode toggle, USB, status strip.
+void App::draw_header(Canvas& c)
 {
     float x = c.left(), y = c.top(), w = c.w(), h = c.h();
 
-    // Header: title + device name + USB state/retry button.
     c.rect(x, y, w, h * 0.065f, col::panel);
     c.textStyled("SCANERSITO", x + w * 0.04f, y + h * 0.020f, h * 0.026f,
                  col::text, FontStyle::Bold);
+
+    bool sale = screen_ == Screen::Sale;
+    float mbw = w * 0.24f, mbh = h * 0.042f;
+    float mbx = x + w * 0.52f, mby = y + h * 0.012f;
+    c.button(mbx, mby, mbw, mbh, sale ? "VENTA" : "INGRESO",
+             sale ? col::accent : col::yellow, sale ? col::text : col::bg,
+             w * 0.015f);
+    add_hit(mbx, mby, mbw, mbh, ActMode);
+
     float ubw = w * 0.16f, ubh = h * 0.042f;
     float ubx = x + w * 0.80f, uby = y + h * 0.012f;
     c.button(ubx, uby, ubw, ubh, "USB",
              scanner_open_ ? col::green : col::btnIdle,
              scanner_open_ ? col::bg : col::text, w * 0.015f);
     add_hit(ubx, uby, ubw, ubh, ActUsb);
-    c.textRight(cfg_name_, x + w * 0.78f, y + h * 0.024f, h * 0.017f, col::dim);
 
-    // Status strip.
     c.text(status_, x + w * 0.04f, y + h * 0.082f, h * 0.018f,
            status_color(status_kind_));
+}
+
+// A 4-row numeric pad (1-9 / . 0 DEL) used by the Qty screen.
+void App::draw_numpad(Canvas& c, float py, float area_h)
+{
+    float x = c.left(), w = c.w();
+    const char* keys[4][3]    = { { "1", "2", "3" }, { "4", "5", "6" },
+                                  { "7", "8", "9" }, { ".", "0", "DEL" } };
+    float gap = w * 0.04f;
+    float bw  = (w - w * 0.12f - 2 * gap) / 3.0f;
+    float bh  = area_h / 4.6f;
+    for (int row = 0; row < 4; ++row)
+        for (int coln = 0; coln < 3; ++coln) {
+            const char* k  = keys[row][coln];
+            float       bx = x + w * 0.06f + coln * (bw + gap);
+            float       by = py + row * (bh * 1.15f);
+            c.button(bx, by, bw, bh, k, col::btnIdle, col::text, w * 0.02f);
+            int action = (k[1] == 0 && k[0] == '.')
+                             ? ActCharBase + '.'
+                             : (k[1] == 0 ? ActCharBase + k[0] : ActBackspace);
+            add_hit(bx, by, bw, bh, action);
+        }
+}
+
+void App::draw_sale(Canvas& c)
+{
+    float x = c.left(), y = c.top(), w = c.w(), h = c.h();
+    draw_header(c);
 
     // Cart lines (tap a line to remove one unit).
     float listY = y + h * 0.125f;
@@ -592,6 +772,123 @@ void App::draw_sale(Canvas& c)
                 c.bottom() - h * 0.086f, h * 0.040f, col::text);
 }
 
+void App::draw_intake(Canvas& c)
+{
+    float x = c.left(), y = c.top(), w = c.w(), h = c.h();
+    draw_header(c);
+
+    c.textStyled("INGRESO DE MERCADERIA", x + w * 0.04f, y + h * 0.13f,
+                 h * 0.024f, col::yellow, FontStyle::Bold);
+    c.text("Escanea: nuevos se registran, conocidos suman stock",
+           x + w * 0.04f, y + h * 0.17f, h * 0.017f, col::dim);
+
+    // Recent activity, newest first.
+    float rowY = y + h * 0.22f;
+    for (const std::string& line : intake_log_) {
+        c.text(line, x + w * 0.05f, rowY, h * 0.020f, col::text);
+        rowY += h * 0.035f;
+    }
+    if (intake_log_.empty())
+        c.text("Sin movimientos todavia", x + w * 0.05f, rowY, h * 0.020f,
+               col::dim);
+
+    if (!scan_buffer_.empty())
+        c.text("> " + scan_buffer_, x + w * 0.04f, y + h * 0.62f, h * 0.022f,
+               col::accent);
+}
+
+void App::draw_form(Canvas& c)
+{
+    float x = c.left(), y = c.top(), w = c.w(), h = c.h();
+
+    c.textStyled("NUEVO PRODUCTO", x + w * 0.05f, y + h * 0.03f, h * 0.026f,
+                 col::text, FontStyle::Bold);
+    c.textRight(form_barcode_, x + w * 0.95f, y + h * 0.035f, h * 0.018f,
+                col::dim);
+    c.text(status_, x + w * 0.05f, y + h * 0.068f, h * 0.017f,
+           status_color(status_kind_));
+
+    // NOMBRE field.
+    bool nameF = !form_price_focused_;
+    c.text("NOMBRE", x + w * 0.05f, y + h * 0.100f, h * 0.016f, col::dim);
+    c.rect(x + w * 0.05f, y + h * 0.122f, w * 0.90f, h * 0.050f,
+           nameF ? col::track : col::panel2, w * 0.015f);
+    c.text(form_name_ + (nameF ? "_" : ""), x + w * 0.07f, y + h * 0.135f,
+           h * 0.022f, col::text);
+    add_hit(x + w * 0.05f, y + h * 0.122f, w * 0.90f, h * 0.050f, ActFieldName);
+
+    // PRECIO field.
+    c.text("PRECIO (S/)", x + w * 0.05f, y + h * 0.185f, h * 0.016f, col::dim);
+    c.rect(x + w * 0.05f, y + h * 0.207f, w * 0.44f, h * 0.050f,
+           form_price_focused_ ? col::track : col::panel2, w * 0.015f);
+    c.text(form_price_ + (form_price_focused_ ? "_" : ""), x + w * 0.07f,
+           y + h * 0.220f, h * 0.022f, col::text);
+    add_hit(x + w * 0.05f, y + h * 0.207f, w * 0.44f, h * 0.050f, ActFieldPrice);
+
+    // Keyboard: QWERTY for the name, digits row included; price uses it too.
+    const char* rows[4] = { "1234567890", "QWERTYUIOP", "ASDFGHJKL", "ZXCVBNM." };
+    float kbY  = y + h * 0.30f;
+    float bh   = h * 0.062f;
+    for (int r = 0; r < 4; ++r) {
+        int   n   = static_cast<int>(std::string(rows[r]).size());
+        float gap = w * 0.012f;
+        float bw  = (w * 0.94f - (n - 1) * gap) / n;
+        float bx0 = x + (w - (n * bw + (n - 1) * gap)) / 2.0f;
+        for (int i = 0; i < n; ++i) {
+            char        ch  = rows[r][i];
+            std::string lab(1, ch);
+            float       bx = bx0 + i * (bw + gap);
+            float       by = kbY + r * (bh * 1.14f);
+            c.button(bx, by, bw, bh, lab, col::btnIdle, col::text, w * 0.01f);
+            add_hit(bx, by, bw, bh, ActCharBase + ch);
+        }
+    }
+    // Space + DEL row.
+    float ry = kbY + 4 * (bh * 1.14f);
+    c.button(x + w * 0.05f, ry, w * 0.60f, bh, "ESPACIO", col::btnIdle,
+             col::text, w * 0.01f);
+    add_hit(x + w * 0.05f, ry, w * 0.60f, bh, ActCharBase + ' ');
+    c.button(x + w * 0.68f, ry, w * 0.27f, bh, "DEL", col::btnIdle, col::text,
+             w * 0.01f);
+    add_hit(x + w * 0.68f, ry, w * 0.27f, bh, ActBackspace);
+
+    // GUARDAR / CANCELAR.
+    float by = c.bottom() - h * 0.105f;
+    c.button(x + w * 0.05f, by, w * 0.55f, h * 0.075f, "GUARDAR", col::green,
+             col::bg, w * 0.02f);
+    add_hit(x + w * 0.05f, by, w * 0.55f, h * 0.075f, ActSave);
+    c.button(x + w * 0.64f, by, w * 0.31f, h * 0.075f, "CANCELAR", col::btnRec,
+             col::text, w * 0.02f);
+    add_hit(x + w * 0.64f, by, w * 0.31f, h * 0.075f, ActFormCancel);
+}
+
+void App::draw_qty(Canvas& c)
+{
+    float x = c.left(), y = c.top(), w = c.w(), h = c.h();
+
+    c.textStyled("CANTIDAD RECIBIDA", x + w * 0.05f, y + h * 0.04f, h * 0.026f,
+                 col::text, FontStyle::Bold);
+    c.text(qty_product_name_, x + w * 0.05f, y + h * 0.085f, h * 0.022f,
+           col::accent);
+    c.text(status_, x + w * 0.05f, y + h * 0.125f, h * 0.017f,
+           status_color(status_kind_));
+
+    c.rect(x + w * 0.05f, y + h * 0.165f, w * 0.90f, h * 0.065f, col::track,
+           w * 0.015f);
+    c.textStyled(qty_input_.empty() ? "1" : qty_input_, x + w * 0.08f,
+                 y + h * 0.182f, h * 0.030f, col::text, FontStyle::Bold);
+
+    draw_numpad(c, y + h * 0.27f, h * 0.42f);
+
+    float by = c.bottom() - h * 0.105f;
+    c.button(x + w * 0.05f, by, w * 0.55f, h * 0.075f, "AGREGAR", col::green,
+             col::bg, w * 0.02f);
+    add_hit(x + w * 0.05f, by, w * 0.55f, h * 0.075f, ActQtyOk);
+    c.button(x + w * 0.64f, by, w * 0.31f, h * 0.075f, "CANCELAR", col::btnRec,
+             col::text, w * 0.02f);
+    add_hit(x + w * 0.64f, by, w * 0.31f, h * 0.075f, ActFormCancel);
+}
+
 // ── frame / lifecycle ───────────────────────────────────────────────────────
 
 void App::draw_frame()
@@ -620,10 +917,13 @@ void App::draw_frame()
 
     canvas.clear(col::bg);
 
-    if (screen_ == Screen::Connect)
-        draw_connect(canvas);
-    else
-        draw_sale(canvas);
+    switch (screen_) {
+        case Screen::Connect: draw_connect(canvas); break;
+        case Screen::Sale:    draw_sale(canvas);    break;
+        case Screen::Intake:  draw_intake(canvas);  break;
+        case Screen::Form:    draw_form(canvas);    break;
+        case Screen::Qty:     draw_qty(canvas);     break;
+    }
 
     g_renderer->draw(g_curves, 0, {}, {}, g_msdf_quads);
 }
