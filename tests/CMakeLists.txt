@@ -6,6 +6,7 @@ add_executable(scanersito_tests
     db_test.cpp
     migration_test.cpp
     repos_test.cpp
+    cart_test.cpp
     services_test.cpp
 )
 target_link_libraries(scanersito_tests PRIVATE scanersito_core)

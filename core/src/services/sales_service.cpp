@@ -115,6 +115,44 @@ SalesService::Receipt SalesService::complete(int64_t sale_id,
     return Receipt{ *sales_.find(sale_id), sales_.items(sale_id) };
 }
 
+SalesService::Receipt SalesService::record_sale(
+    const std::vector<RecordedItem>& items, const std::string& payment_code,
+    std::optional<int64_t> device_id)
+{
+    if (items.empty())
+        throw std::runtime_error("cannot record an empty sale");
+
+    auto payment = sales_.payment_method_by_code(payment_code);
+    if (!payment)
+        throw std::runtime_error("unknown payment method: " + payment_code);
+
+    std::string cur = currency();
+    int64_t total_minor = 0;
+    for (const RecordedItem& item : items)
+        total_minor += (item.unit_price * item.quantity).minor();
+
+    db::Transaction tx(conn_);
+
+    int64_t sale_id = sales_.create(device_id, cur);
+    for (const RecordedItem& item : items) {
+        sales_.add_item(sale_id, item.product_id, item.product_name,
+                        item.quantity, item.unit_price);
+
+        StockMovement m;
+        m.product_id = item.product_id;
+        m.delta      = -item.quantity;
+        m.type       = StockMovement::Type::Sale;
+        m.sale_id    = sale_id;
+        m.device_id  = device_id;
+        stock_.apply(m);
+    }
+    sales_.complete(sale_id, payment->id, Money::from_minor(total_minor, cur));
+
+    tx.commit();
+
+    return Receipt{ *sales_.find(sale_id), sales_.items(sale_id) };
+}
+
 void SalesService::cancel(int64_t sale_id)
 {
     // No stock was moved while the sale was open, so nothing to undo.

@@ -3,6 +3,7 @@
 
 #include "core/db/database.hpp"
 #include "core/db/migrator.hpp"
+#include "core/repos/device_repository.hpp"
 #include "core/repos/product_repository.hpp"
 #include "core/repos/stock_repository.hpp"
 #include "core/services/catalog_service.hpp"
@@ -195,6 +196,76 @@ TEST(sales_cancel_leaves_no_stock_trace)
     CHECK_EQ(products.find_by_id(id)->stock_cached, 5); // untouched
     SaleRepository sale_rows(*conn);
     CHECK(sale_rows.find(sale)->status == Sale::Status::Cancelled);
+}
+
+// ---- record_sale: the atomic submit used by the client-server flow --------
+
+static std::vector<SalesService::RecordedItem> two_cokes()
+{
+    SalesService::RecordedItem item;
+    item.product_id   = 1; // seed_coke always creates product 1 in a fresh db
+    item.product_name = "Coca-Cola";
+    item.quantity     = 2;
+    item.unit_price   = Money::from_minor(350);
+    return { item };
+}
+
+TEST(record_sale_writes_everything_atomically)
+{
+    auto conn = make_db();
+    int64_t id = seed_coke(*conn);
+    InventoryService(*conn).intake("7750049013952", 5, std::nullopt, "");
+
+    SalesService sales(*conn);
+    auto receipt = sales.record_sale(two_cokes(), "yape", std::nullopt);
+
+    CHECK(receipt.sale.status == Sale::Status::Completed);
+    CHECK_EQ(receipt.sale.total.minor(), 700);
+    CHECK_EQ(receipt.items.size(), static_cast<size_t>(1));
+    CHECK_EQ(receipt.items[0].quantity, 2);
+
+    ProductRepository products(*conn);
+    StockRepository   stock(*conn);
+    CHECK_EQ(products.find_by_id(id)->stock_cached, 3);
+    CHECK_EQ(stock.ledger_sum(id), 3);
+}
+
+TEST(record_sale_keeps_client_price_snapshot)
+{
+    // The customer saw S/ 3.50; a price change during the sale must not
+    // alter what gets charged or recorded.
+    auto conn = make_db();
+    seed_coke(*conn);
+    CatalogService(*conn).set_price_by_barcode("7750049013952",
+                                               Money::from_minor(999));
+
+    SalesService sales(*conn);
+    auto receipt = sales.record_sale(two_cokes(), "cash", std::nullopt);
+    CHECK_EQ(receipt.items[0].unit_price.minor(), 350); // snapshot honored
+    CHECK_EQ(receipt.sale.total.minor(), 700);
+}
+
+TEST(record_sale_records_the_device)
+{
+    auto conn = make_db();
+    seed_coke(*conn);
+    DeviceRepository devices(*conn);
+    int64_t dev = devices.create("caja-2", Device::Role::SalePoint);
+
+    SalesService sales(*conn);
+    auto receipt = sales.record_sale(two_cokes(), "cash", dev);
+    CHECK_EQ(receipt.sale.device_id.value_or(0), dev);
+}
+
+TEST(record_sale_rejects_empty_and_unknown_payment)
+{
+    auto conn = make_db();
+    seed_coke(*conn);
+    SalesService sales(*conn);
+
+    CHECK_THROWS(sales.record_sale({}, "cash", std::nullopt), std::runtime_error);
+    CHECK_THROWS(sales.record_sale(two_cokes(), "bitcoin", std::nullopt),
+                 std::runtime_error);
 }
 
 TEST(sales_item_can_be_removed_and_requantified)

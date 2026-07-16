@@ -40,6 +40,15 @@ public:
         std::vector<SaleItem> items;
     };
 
+    // One line of an already-decided sale, as the client saw it. unit_price
+    // is the client's snapshot — honored even if the price changed since.
+    struct RecordedItem {
+        int64_t     product_id = 0;
+        std::string product_name;
+        int64_t     quantity = 0;
+        Money       unit_price;
+    };
+
     explicit SalesService(db::Connection& conn)
         : conn_(conn), products_(conn), sales_(conn), stock_(conn), config_(conn) {}
 
@@ -55,6 +64,13 @@ public:
     // Finalizes atomically. Throws db::Error/std::runtime_error on: unknown
     // payment code, empty sale, sale not open.
     Receipt complete(int64_t sale_id, const std::string& payment_code);
+
+    // The client-server path: a whole client-side cart lands as one
+    // completed sale in a single transaction (sale row + items + ledger +
+    // caches). Throws on empty items or unknown payment code.
+    Receipt record_sale(const std::vector<RecordedItem>& items,
+                        const std::string& payment_code,
+                        std::optional<int64_t> device_id);
 
     void cancel(int64_t sale_id);
 
