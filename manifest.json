@@ -1,0 +1,12 @@
+{
+    "name": "scanersito",
+    "description": "Micro-market barcode inventory & point-of-sale",
+    "architecture": "cli-only",
+    "interfaces": ["cli"],
+    "platforms": ["windows"],
+    "ui_framework": null,
+    "database": {
+        "engine": "sqlite3",
+        "planned": "postgresql"
+    }
+}

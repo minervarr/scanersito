@@ -27,4 +27,4 @@ Write-Host "[3/3] Building ($env:NUMBER_OF_PROCESSORS cores)..." -ForegroundColo
 & cmake --build $build -j $env:NUMBER_OF_PROCESSORS
 if ($LASTEXITCODE -ne 0) { throw 'Build failed' }
 
-Write-Host "`nDone: $build\scanner_raw.exe" -ForegroundColor Green
+Write-Host "`nDone: $build\cli\scanersito.exe" -ForegroundColor Green
