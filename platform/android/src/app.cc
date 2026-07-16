@@ -401,11 +401,10 @@ void App::poll_scanner()
 
         std::string code = barcode::extract_ascii(
             packet.data(), static_cast<int>(packet.size()));
+        // Packets without an ASCII run are routine status/ack frames (e.g.
+        // `04 10 83 ...` after our enable command) — logcat only, no UI noise.
         if (!code.empty())
             submit_barcode(code);
-        else
-            set_status("USB: paquete de " + std::to_string(packet.size()) +
-                       " bytes sin codigo (ver logcat)", 2);
     } else if (st == scanner::ReadStatus::Error) {
         scanner_open_ = false;
         g_scanner.reset();

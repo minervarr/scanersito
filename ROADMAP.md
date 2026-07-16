@@ -83,8 +83,10 @@ vk_canvas engine (submodule at `framework/vk_canvas`) + scanersito
 - [x] Sale screen: scan (raw-USB scanner poll + HID keyboard digits/Enter),
       Cart, tap row = remove one unit, EFECTIVO/YAPE/CANCELAR, atomic
       record_sale over HTTP, status strip, TOTAL bar
-- [ ] Phone e2e against a live server on the shop LAN (user-run)
-- [ ] Scanner permission flow verified on device (plug -> choose scanersito)
+- [x] Scanner verified on device: permission flow, kernel-driver detach,
+      HID-POS frames decoded (status `04 10 83`, data `11 10 03` + ASCII + CR)
+- [ ] Phone e2e against a live server on the shop LAN: full sale recorded
+      and visible in the server's `report today` (user-run)
 - [ ] Intake screen (register role) + product registration on the phone
 - [ ] Reconnect/change-server UI (today: clear app data to re-run Connect)
 
