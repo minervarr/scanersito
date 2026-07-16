@@ -1,2 +1,10 @@
 # scanersito_tests — tiny stdlib assert harness, no test framework dependency.
-# Targets appear here together with the first test (TDD: tests come first).
+add_executable(scanersito_tests
+    test_main.cpp
+    money_test.cpp
+)
+target_link_libraries(scanersito_tests PRIVATE scanersito_core)
+if(MSVC)
+    target_compile_options(scanersito_tests PRIVATE /W4)
+endif()
+add_test(NAME unit COMMAND scanersito_tests)
