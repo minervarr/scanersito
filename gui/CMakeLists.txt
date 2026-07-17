@@ -48,3 +48,40 @@ target_link_libraries(two_window_spike vk_canvas_core user32)
 if(MSVC)
     target_compile_options(two_window_spike PRIVATE /utf-8)
 endif()
+
+# ---- the real dual-display sale point --------------------------------------
+add_executable(scanersito_gui
+    src/gui_main.cc
+    src/views.cc
+    src/sale_controller.cc
+    ${CMAKE_SOURCE_DIR}/framework/vk_canvas/platform/windows/win32_platform.cc
+    ${CMAKE_SOURCE_DIR}/cli/src/os/paths.cpp   # shared desktop data-dir logic
+)
+add_dependencies(scanersito_gui gui_shared_shaders gui_shaders)
+
+set_target_properties(scanersito_gui PROPERTIES
+    RUNTIME_OUTPUT_DIRECTORY ${CMAKE_CURRENT_BINARY_DIR})
+
+target_include_directories(scanersito_gui PRIVATE
+    ${CMAKE_SOURCE_DIR}/framework/vk_canvas/platform/windows)
+
+target_link_libraries(scanersito_gui
+    vk_canvas_core
+    scanersito_core
+    scanersito_net
+    scanersito_scanner
+    user32
+)
+if(MSVC)
+    target_compile_options(scanersito_gui PRIVATE /utf-8)
+endif()
+
+# Fonts next to the exe (FileAssetReader reads <exe>/assets/), like shaders.
+add_custom_command(TARGET scanersito_gui POST_BUILD
+    COMMAND ${CMAKE_COMMAND} -E make_directory
+        ${CMAKE_CURRENT_BINARY_DIR}/assets/fonts
+    COMMAND ${CMAKE_COMMAND} -E copy_if_different
+        ${CMAKE_SOURCE_DIR}/assets/fonts/newcomputermodern/NewCMSans10-Regular.otf
+        ${CMAKE_SOURCE_DIR}/assets/fonts/newcomputermodern/NewCMSans10-Bold.otf
+        ${CMAKE_CURRENT_BINARY_DIR}/assets/fonts/
+)

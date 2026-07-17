@@ -1,0 +1,356 @@
+// ============================================================================
+// scanersito_gui — the dual-display sale point (Phase 3).
+//
+// One process, two windows: salesman (cart + actions, receives all input)
+// and client display (read-only mirror with the total) — both rendering the
+// SAME SaleController state. Backend selection follows the CLI's convention
+// (config table: server_url/token from `scanersito connect`, else local DB),
+// so the GUI works against the LAN server or standalone, unchanged.
+//
+// Flags: --db <path> --local --keyboard --pid <hex> --selftest
+// ============================================================================
+
+#include "sale_controller.hh"
+#include "views.hh"
+
+#include "win32_platform.hh" // engine Win32 seams (from the submodule)
+
+#include "canvas.hh"
+#include "font.hh"
+#include "frame_input.hh"
+#include "msdf.hh"
+#include "renderer.hh"
+
+#include "core/backend_local.hpp"
+#include "core/db/migrator.hpp"
+#include "core/repos/config_repository.hpp"
+#include "core/repos/device_repository.hpp"
+#include "core/version.hpp"
+#include "net/remote_backend.hpp"
+#include "scanner/usb_scanner.hpp"
+
+#include "../../cli/src/os/paths.hpp" // shared desktop-data-dir logic
+
+#include <chrono>
+#include <cstdio>
+#include <memory>
+#include <string>
+#include <vector>
+
+namespace {
+
+bool        g_running = true;
+HWND        g_salesman_hwnd = nullptr;
+FrameInput  g_input;
+
+LRESULT CALLBACK wnd_proc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp)
+{
+    // Only the salesman window drives the app; the client display ignores
+    // input entirely (it's a mirror, not a control surface).
+    if (hwnd == g_salesman_hwnd && win32_translate_input(hwnd, msg, wp, lp, g_input))
+        return 0;
+
+    switch (msg) {
+        case WM_CLOSE:
+        case WM_DESTROY:
+            g_running = false;
+            PostQuitMessage(0);
+            return 0;
+    }
+    return DefWindowProcW(hwnd, msg, wp, lp);
+}
+
+HWND make_window(const wchar_t* title, int x, int y, int w, int h)
+{
+    static bool registered = false;
+    if (!registered) {
+        WNDCLASSW wc{};
+        wc.lpfnWndProc   = wnd_proc;
+        wc.hInstance     = GetModuleHandleW(nullptr);
+        wc.lpszClassName = L"scanersito_gui";
+        wc.hCursor       = LoadCursor(nullptr, IDC_ARROW);
+        RegisterClassW(&wc);
+        registered = true;
+    }
+    return CreateWindowExW(0, L"scanersito_gui", title,
+                           WS_OVERLAPPEDWINDOW | WS_VISIBLE, x, y, w, h,
+                           nullptr, nullptr, GetModuleHandleW(nullptr), nullptr);
+}
+
+// Salesman on the primary monitor; client display on the second monitor when
+// there is one (the shop setup), else side by side on the primary.
+struct Placement { int ax, ay, aw, ah, bx, by, bw, bh; };
+
+Placement place_windows()
+{
+    std::vector<RECT> monitors;
+    EnumDisplayMonitors(
+        nullptr, nullptr,
+        [](HMONITOR, HDC, LPRECT r, LPARAM p) -> BOOL {
+            reinterpret_cast<std::vector<RECT>*>(p)->push_back(*r);
+            return TRUE;
+        },
+        reinterpret_cast<LPARAM>(&monitors));
+
+    Placement pl{};
+    const RECT& m0 = monitors[0];
+    int w0 = m0.right - m0.left, h0 = m0.bottom - m0.top;
+
+    if (monitors.size() >= 2) {
+        const RECT& m1 = monitors[1];
+        pl = { m0.left + w0 / 8, m0.top + h0 / 12, w0 * 3 / 4, h0 * 5 / 6,
+               m1.left, m1.top,
+               m1.right - m1.left, m1.bottom - m1.top };
+    } else {
+        pl = { m0.left + 20,          m0.top + 40, w0 / 2 - 40, h0 - 120,
+               m0.left + w0 / 2 + 20, m0.top + 40, w0 / 2 - 40, h0 - 120 };
+    }
+    return pl;
+}
+
+// ── fonts (same pipeline as the phone: curve font + cached MSDF atlas) ──────
+
+Font     g_font;
+bool     g_font_ok = false;
+MsdfFont g_msdf;
+bool     g_msdf_ok = false;
+
+constexpr const char* kFontRegular = "fonts/NewCMSans10-Regular.otf";
+constexpr const char* kFontBold    = "fonts/NewCMSans10-Bold.otf";
+
+void init_fonts(FileAssetReader& assets, const std::string& cache,
+                Renderer& a, Renderer& b)
+{
+    std::vector<uint8_t> bytes;
+    if (assets.read(kFontRegular, bytes))
+        g_font_ok = g_font.loadFromMemory(bytes.data(), bytes.size());
+
+    if (g_msdf.generate(assets, kFontRegular, cache.c_str())) {
+        bool added = false;
+        if (!g_msdf.hasStyle(FontStyle::Bold)) {
+            g_msdf.ensureAtlasLoaded(cache.c_str());
+            added = g_msdf.addStyle(assets, kFontBold, FontStyle::Bold);
+        }
+        if (added)
+            g_msdf.saveCache(cache.c_str());
+
+        // BOTH renderers upload before the CPU pixels are released.
+        g_msdf.ensureAtlasLoaded(cache.c_str());
+        a.initMsdf(g_msdf);
+        b.initMsdf(g_msdf);
+        g_msdf.releaseAtlasPixels();
+        g_msdf_ok = a.msdfReady() && b.msdfReady();
+    }
+    if (!g_msdf_ok)
+        std::fprintf(stderr, "[!] MSDF unavailable — curve/stroke text only\n");
+}
+
+// ── one window's rendering bundle ───────────────────────────────────────────
+
+struct View {
+    std::unique_ptr<Win32SurfaceProvider> surface;
+    std::unique_ptr<Renderer>             renderer;
+    std::vector<float>                    curves;
+    std::vector<float>                    msdf_quads;
+
+    View(HWND hwnd, FileAssetReader& assets)
+        : surface(std::make_unique<Win32SurfaceProvider>(hwnd))
+    {
+        renderer = std::make_unique<Renderer>(*surface, assets);
+    }
+
+    Canvas begin()
+    {
+        curves.clear();
+        msdf_quads.clear();
+        Canvas c(curves, renderer->width(), renderer->height(),
+                 g_font_ok ? &g_font : nullptr, 0, 0, 0, 0);
+        if (g_msdf_ok)
+            c.useMsdf(&g_msdf, &msdf_quads);
+        return c;
+    }
+
+    void end() { renderer->draw(curves, 0, {}, {}, msdf_quads); }
+};
+
+} // namespace
+
+int main(int argc, char** argv)
+{
+    std::string db_path;
+    bool        local = false, keyboard = false, selftest = false;
+    uint16_t    pid = scanner::UsbScanner::DEFAULT_PID;
+
+    for (int i = 1; i < argc; ++i) {
+        std::string a = argv[i];
+        if (a == "--db" && i + 1 < argc)       db_path  = argv[++i];
+        else if (a == "--local")               local    = true;
+        else if (a == "--keyboard")            keyboard = true;
+        else if (a == "--selftest")            selftest = true;
+        else if (a == "--pid" && i + 1 < argc)
+            pid = static_cast<uint16_t>(std::strtoul(argv[++i], nullptr, 16));
+        else if (a == "--version") {
+            std::printf("scanersito-gui %s\n", core::kVersion);
+            return 0;
+        }
+    }
+    if (db_path.empty())
+        db_path = cli::default_db_path();
+
+    // ── backend selection: identical convention to the CLI ─────────────────
+    auto conn = core::db::open_sqlite(db_path);
+    core::db::migrate(*conn);
+    core::ConfigRepository config(*conn);
+
+    std::unique_ptr<core::Backend> backend;
+    std::string backend_label;
+    auto server_url = config.get("server_url");
+    if (server_url && !local) {
+        backend = std::make_unique<net::RemoteBackend>(
+            *server_url, config.get("server_token").value_or(""));
+        backend_label = *server_url;
+    } else {
+        core::DeviceRepository devices(*conn);
+        std::optional<int64_t> device_id;
+        if (auto name = config.get("device_name")) {
+            if (auto d = devices.find_by_name(*name))
+                device_id = d->id;
+        }
+        if (!device_id) { // silent default — the GUI never console-prompts
+            core::db::Transaction tx(*conn);
+            device_id = devices.create("caja-1", core::Device::Role::SalePoint);
+            config.set("device_name", "caja-1");
+            tx.commit();
+        }
+        backend       = std::make_unique<core::LocalBackend>(*conn, device_id);
+        backend_label = "local: " + db_path;
+    }
+
+    gui::SaleController ctl(*backend);
+
+    // ── selftest: the full wiring without pixels (CI-able) ─────────────────
+    if (selftest) {
+        std::string barcode = "999" + std::to_string(
+            std::chrono::duration_cast<std::chrono::seconds>(
+                std::chrono::system_clock::now().time_since_epoch()).count());
+        backend->register_product("SELFTEST", "", 0, "", barcode,
+                                  core::Money::from_minor(123));
+        ctl.scan(barcode);
+        ctl.pay("cash");
+        bool ok = ctl.thanks_active() && ctl.thanks_total().minor() == 123 &&
+                  ctl.cart().empty();
+        std::printf("GUI SELFTEST %s (backend: %s)\n", ok ? "OK" : "FAIL",
+                    backend_label.c_str());
+        return ok ? 0 : 1;
+    }
+
+    // ── windows + engine ────────────────────────────────────────────────────
+    Placement pl = place_windows();
+    g_salesman_hwnd = make_window(L"scanersito — caja", pl.ax, pl.ay, pl.aw, pl.ah);
+    HWND client_hwnd = make_window(L"scanersito — cliente", pl.bx, pl.by, pl.bw, pl.bh);
+    if (!g_salesman_hwnd || !client_hwnd) {
+        std::fprintf(stderr, "[x] window creation failed\n");
+        return 1;
+    }
+    SetForegroundWindow(g_salesman_hwnd); // keyboard (and wedge scans) go here
+
+    FileAssetReader assets;
+    View salesman(g_salesman_hwnd, assets);
+    View client(client_hwnd, assets);
+    init_fonts(assets, db_path + ".msdfcache", *salesman.renderer,
+               *client.renderer);
+
+    // ── scanner (raw USB, same class as CLI/phone) ──────────────────────────
+    std::unique_ptr<scanner::UsbScanner> usb;
+    bool scanner_ok  = false;
+    int  usb_retry   = 0;
+
+    std::string           scan_buffer;
+    std::vector<gui::Hit> hits;         // rebuilt every frame by draw_salesman
+    auto                  last = std::chrono::steady_clock::now();
+
+    while (g_running) {
+        g_input.beginFrame();
+        MSG msg;
+        while (PeekMessageW(&msg, nullptr, 0, 0, PM_REMOVE)) {
+            if (msg.message == WM_QUIT) g_running = false;
+            TranslateMessage(&msg);
+            DispatchMessageW(&msg);
+        }
+        if (!g_running) break;
+
+        auto  now = std::chrono::steady_clock::now();
+        float dt  = std::chrono::duration<float>(now - last).count();
+        last      = now;
+        ctl.tick(dt);
+
+        // Keyboard: digits build the barcode, Enter submits, ESC quits.
+        for (char ch : g_input.typedChars)
+            if (ch >= '0' && ch <= '9')
+                scan_buffer.push_back(ch);
+        if (g_input.keyWentDown(VK_BACK) && !scan_buffer.empty())
+            scan_buffer.pop_back();
+        if (g_input.keyWentDown(VK_RETURN) && !scan_buffer.empty()) {
+            std::string code;
+            code.swap(scan_buffer);
+            ctl.scan(code);
+        }
+        if (g_input.keyWentDown(VK_ESCAPE))
+            break;
+
+        // Mouse: test this frame's click against last frame's hit zones
+        // (one frame of lag is invisible at 60fps).
+        if (g_input.pointerWentDown) {
+            for (const gui::Hit& hit : hits) {
+                if (!hit.rect.contains(g_input.pointerX, g_input.pointerY))
+                    continue;
+                if (hit.action == gui::ActPayCash)      ctl.pay("cash");
+                else if (hit.action == gui::ActPayYape) ctl.pay("yape");
+                else if (hit.action == gui::ActPayPlin) ctl.pay("plin");
+                else if (hit.action == gui::ActPayCard) ctl.pay("card");
+                else if (hit.action == gui::ActCancel)  ctl.cancel();
+                else if (hit.action >= gui::ActDecBase)
+                    ctl.dec_line(static_cast<size_t>(hit.action - gui::ActDecBase) + 1);
+                else if (hit.action >= gui::ActIncBase)
+                    ctl.inc_line(static_cast<size_t>(hit.action - gui::ActIncBase) + 1);
+                break;
+            }
+        }
+
+        // Raw-USB scanner: auto-connect, poll, feed scans to the controller.
+        if (!keyboard) {
+            if (!scanner_ok && --usb_retry <= 0) {
+                usb_retry = 120; // ~2s at 60fps
+                usb       = std::make_unique<scanner::UsbScanner>(false);
+                std::string error;
+                scanner_ok = usb->open(pid, error);
+                if (!scanner_ok) usb.reset();
+            }
+            if (scanner_ok && usb) {
+                std::string code, error;
+                auto st = usb->read_barcode(code, 5, error);
+                if (st == scanner::ReadStatus::Ok && !code.empty())
+                    ctl.scan(code);
+                else if (st == scanner::ReadStatus::Error) {
+                    scanner_ok = false;
+                    usb.reset();
+                }
+            }
+        }
+
+        // ── render: ONE controller, two windows ────────────────────────────
+        hits.clear();
+        {
+            Canvas c = salesman.begin();
+            gui::draw_salesman(c, ctl, scan_buffer, scanner_ok, backend_label,
+                               hits);
+            salesman.end();
+        }
+        {
+            Canvas c = client.begin();
+            gui::draw_client(c, ctl);
+            client.end();
+        }
+    }
+    return 0;
+}
