@@ -1,11 +1,11 @@
 {
     "name": "scanersito",
-    "version": "0.3.0",
+    "version": "0.4.0",
     "description": "Micro-market barcode inventory & point-of-sale",
     "architecture": "client-server",
-    "interfaces": ["cli", "http-api"],
-    "platforms": ["windows"],
-    "ui_framework": null,
+    "interfaces": ["cli", "http-api", "gui", "android"],
+    "ui_framework": "vk_canvas",
+    "platforms": ["windows", "android"],
     "database": {
         "engine": "sqlite3",
         "planned": "postgresql"

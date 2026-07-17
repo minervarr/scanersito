@@ -52,11 +52,12 @@ ALWAYS commit through the wrapper at the repo root, from the repo root:
 ## Current state (as of 2026-07)
 
 Implemented: Phase 1 (core + CLI), Phase 2a (client-server), Phase 2c
-(Android client with sale + intake modes, raw-USB scanner), and the v0.3.0
-hardening release (purchase cost per intake, product edit/retire, stock
-adjust, local-time reports for any date, automatic backups, per-user DB
-location, `core/version.hpp`). Pending: offline sync (2b), desktop
-dual-display GUI (Phase 3), PostgreSQL, MCP — see `ROADMAP.md`.
+(Android client with sale + intake modes, raw-USB scanner), v0.3.0 hardening
+(cost per intake, edit/retire, adjust, local-time reports, backups, per-user
+DB location), and Phase 3 v0.4.0: the dual-display GUI (`gui/` —
+SaleController pure logic + two windows rendering it; sale point only,
+intake stays on phone/CLI). Pending: offline sync (2b), PostgreSQL, MCP —
+see `ROADMAP.md`.
 
 ## Architecture — the big picture
 

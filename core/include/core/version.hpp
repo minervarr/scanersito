@@ -5,6 +5,6 @@
 
 namespace core {
 
-inline constexpr const char* kVersion = "0.3.0";
+inline constexpr const char* kVersion = "0.4.0";
 
 } // namespace core

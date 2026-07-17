@@ -118,13 +118,28 @@ live under `framework/`; engine has no input system (host owns event loop).
       no global state — dual-display = two Renderer instances, one shared
       list model. `gui/` target now builds in the desktop build (needs
       Vulkan SDK for slangc).
-- [ ] Design doc: window/renderer architecture, widget model, event loop
-- [ ] `framework/`: minimal widget set needed by the POS (text, list, panel)
-- [ ] `gui/`: salesman window — sale list + actions (done/cancel/qty/remove)
-- [ ] `gui/`: client-facing window — same list model, read-only + TOTAL
-- [ ] Dual-monitor placement; one list model rendered two ways (hard rule)
-- [ ] Scanner events into the GUI event loop (reuse `scanner/` + input queue)
-- [ ] GUI talks to `core::Backend` only (works local AND remote for free)
+### Shipped as v0.4.0 (2026-07-16)
+
+- [x] `gui/src/sale_controller.*` — ALL GUI decisions as tested pure logic
+      (11 unit tests); render layer displays, never decides
+- [x] `gui/`: salesman window — cart rows with [-][+], EFECTIVO/YAPE/PLIN/
+      TARJETA/CANCELAR, status strip, typed-barcode buffer
+- [x] `gui/`: client window — same SaleController rendered read-only, big
+      TOTAL, GRACIAS banner after payment (one list model, two renderings ✓)
+- [x] Dual-monitor placement (client display on monitor 2 when present,
+      side-by-side otherwise); salesman window owns all input
+- [x] Scanner in the GUI loop: raw-USB UsbScanner poll + auto-retry, plus
+      typed digits+Enter (wedge/manual)
+- [x] GUI talks to `core::Backend` only — verified local AND remote
+      (`--selftest` sold through a live HTTP server)
+- [x] Fonts: NewCM Sans + MSDF atlas shared by BOTH renderers (single bake,
+      two uploads); engine widgets used directly — no framework/ layer needed
+
+### Later GUI polish
+
+- [ ] GUI registration/intake form (today: sale point only, by design)
+- [ ] Borderless fullscreen for the client display
+- [ ] Design doc retro-fit into docs/superpowers/specs/
 
 ## Phase 4 — Ecosystem
 

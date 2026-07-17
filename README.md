@@ -61,6 +61,16 @@ Enter. Unknown barcodes offer inline product registration; selling below
 recorded stock warns but never blocks (fix later with `stock --negative` +
 an adjustment).
 
+## Desktop GUI (dual display)
+
+`build\windows\gui\scanersito_gui.exe` — the sale-point GUI: two windows,
+salesman (cart + payment buttons, all input) and client display (read-only
+mirror with the total; lands on the second monitor when present). Same flags
+as the CLI (`--db`, `--local`, `--keyboard`, `--pid`); uses the server
+configured by `scanersito connect`, or the local database otherwise.
+`--selftest` proves the full wiring headlessly. Scan with the USB scanner or
+type the barcode + Enter; ESC exits.
+
 ## Client–server (LAN)
 
 One PC runs the server (owns the database); every device is a client:
