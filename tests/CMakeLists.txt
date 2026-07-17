@@ -12,6 +12,8 @@ add_executable(scanersito_tests
     backend_test.cpp
     protocol_test.cpp
     remote_backend_test.cpp
+    sale_controller_test.cpp
+    ${CMAKE_SOURCE_DIR}/gui/src/sale_controller.cc  # the GUI's tested logic
 )
 target_link_libraries(scanersito_tests PRIVATE scanersito_core scanersito_net)
 if(MSVC)
