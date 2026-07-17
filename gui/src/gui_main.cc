@@ -87,27 +87,46 @@ HWND make_window(const wchar_t* title, int x, int y, int w, int h)
                            nullptr, nullptr, GetModuleHandleW(nullptr), nullptr);
 }
 
-// Salesman on the primary monitor; client display on the second monitor when
-// there is one (the shop setup), else side by side on the primary.
+// Salesman on the PRIMARY monitor (where the seller works, keyboard focus,
+// taskbar); client display on a secondary monitor when there is one, else
+// side by side on the primary. Enumeration order is NOT guaranteed to put
+// the primary first, so each monitor is asked explicitly.
 struct Placement { int ax, ay, aw, ah, bx, by, bw, bh; };
+
+struct MonitorRect {
+    RECT rect;
+    bool primary;
+};
 
 Placement place_windows()
 {
-    std::vector<RECT> monitors;
+    std::vector<MonitorRect> monitors;
     EnumDisplayMonitors(
         nullptr, nullptr,
-        [](HMONITOR, HDC, LPRECT r, LPARAM p) -> BOOL {
-            reinterpret_cast<std::vector<RECT>*>(p)->push_back(*r);
+        [](HMONITOR mon, HDC, LPRECT, LPARAM p) -> BOOL {
+            MONITORINFO info{};
+            info.cbSize = sizeof(info);
+            GetMonitorInfoW(mon, &info);
+            reinterpret_cast<std::vector<MonitorRect>*>(p)->push_back(
+                { info.rcWork, (info.dwFlags & MONITORINFOF_PRIMARY) != 0 });
             return TRUE;
         },
         reinterpret_cast<LPARAM>(&monitors));
 
-    Placement pl{};
-    const RECT& m0 = monitors[0];
+    // Primary = seller. First non-primary = customer.
+    const MonitorRect* seller   = &monitors[0];
+    const MonitorRect* customer = nullptr;
+    for (const MonitorRect& m : monitors) {
+        if (m.primary)         seller = &m;
+        else if (!customer)    customer = &m;
+    }
+
+    Placement   pl{};
+    const RECT& m0 = seller->rect;
     int w0 = m0.right - m0.left, h0 = m0.bottom - m0.top;
 
-    if (monitors.size() >= 2) {
-        const RECT& m1 = monitors[1];
+    if (customer) {
+        const RECT& m1 = customer->rect;
         pl = { m0.left + w0 / 8, m0.top + h0 / 12, w0 * 3 / 4, h0 * 5 / 6,
                m1.left, m1.top,
                m1.right - m1.left, m1.bottom - m1.top };
