@@ -63,13 +63,23 @@ an adjustment).
 
 ## Desktop GUI (dual display)
 
-`build\windows\gui\scanersito_gui.exe` — the sale-point GUI: two windows,
-salesman (cart + payment buttons, all input) and client display (read-only
-mirror with the total; lands on the second monitor when present). Same flags
-as the CLI (`--db`, `--local`, `--keyboard`, `--pid`); uses the server
-configured by `scanersito connect`, or the local database otherwise.
-`--selftest` proves the full wiring headlessly. Scan with the USB scanner or
-type the barcode + Enter; ESC exits.
+`build\windows\gui\scanersito_gui.exe` — the sale-point GUI. Starts
+**seller-only**; the customer display (read-only mirror on the second
+monitor) is opt-in via the `cliente: si/no` header button — at unsafe hours
+a glowing second screen is an invitation, so it stays off unless you turn it
+on (`--customer` starts with it on). Same flags as the CLI (`--db`,
+`--local`, `--keyboard`, `--pid`) plus `--lean` (no animations, longer
+sleeps — for weak hardware) and `--selftest` (headless wiring proof). Scan
+with the USB scanner or type the barcode + Enter; SALIR button or ESC exits.
+
+## Raspberry Pi as the server
+
+The CLI + server build on Linux (`platform/linux/build.sh` — see its header
+for the Pi recipe). A Pi Zero 2 W already handles a micro-market: run
+`scanersito serve --db /home/pi/shop.db --backup-dir /media/usb/backups`
+(backups must live on DIFFERENT media than the SD card holding the DB).
+Clients (Windows GUI, phone, CLI) `connect` to it as usual. The GUI itself
+stays on Windows until the engine's Wayland backend exists.
 
 ## Client–server (LAN)
 

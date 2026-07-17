@@ -8,3 +8,6 @@ target_compile_definitions(sqlite3 PRIVATE
     SQLITE_ENABLE_FTS5           # product name search later
     SQLITE_THREADSAFE=1
 )
+if(UNIX)
+    target_link_libraries(sqlite3 PRIVATE Threads::Threads ${CMAKE_DL_LIBS})
+endif()

@@ -138,8 +138,18 @@ live under `framework/`; engine has no input system (host owns event loop).
 ### Later GUI polish
 
 - [ ] GUI registration/intake form (today: sale point only, by design)
-- [ ] Borderless fullscreen for the client display
+- [x] Borderless fullscreen (kiosk mode, in-app SALIR)
+- [x] Customer display is opt-in (unsafe-hours toggle; --customer to start on)
+- [x] --lean mode (no animations) for weak hardware
 - [ ] Design doc retro-fit into docs/superpowers/specs/
+
+## Raspberry Pi deployment (owner's plan: Pi as server, temporary)
+
+- [x] Linux CMake portability (Threads/dl); build.sh with the Pi recipe
+- [x] serve --backup-dir (USB stick — never the DB's own SD card)
+- [ ] First real build+run on the Pi (user-run; script untested on hardware)
+- [ ] systemd unit example for auto-start on boot
+- [ ] GUI on Linux — blocked on the engine's Wayland backend (upstream)
 
 ## Phase 4 — Ecosystem
 

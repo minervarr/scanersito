@@ -216,19 +216,26 @@ int main(int argc, char** argv)
         core::db::migrate(*conn);
 
         if (command == "serve") {
-            int port = 7350;
-            for (size_t i = 0; i + 1 < args.size(); ++i)
+            int         port = 7350;
+            std::string backup_override;
+            for (size_t i = 0; i + 1 < args.size(); ++i) {
                 if (args[i] == "--port")
                     port = std::atoi(args[i + 1].c_str());
+                if (args[i] == "--backup-dir")
+                    backup_override = args[i + 1];
+            }
 
             core::ConfigRepository cfg(*conn);
             std::string name = cfg.get("device_name").value_or("scanersito-server");
 
-            // Automatic snapshots: one now, then every 6 h, kept next to the
-            // DB in backups/ (newest 7). The thread uses its own connection.
+            // Automatic snapshots: one now, then every 6 h. Default lives
+            // next to the DB; --backup-dir points them at OTHER media (on a
+            // Raspberry Pi: a USB stick — never the same SD card that holds
+            // the database).
             if (db_path != ":memory:") {
-                std::string backup_dir =
-                    (std::filesystem::path(db_path).parent_path() / "backups").string();
+                std::string backup_dir = !backup_override.empty()
+                    ? backup_override
+                    : (std::filesystem::path(db_path).parent_path() / "backups").string();
                 try {
                     std::string made = core::db::backup_now(db_path, backup_dir);
                     std::printf("[*] Backup: %s\n", made.c_str());

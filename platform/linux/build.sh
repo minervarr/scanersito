@@ -1,7 +1,19 @@
 #!/bin/sh
-# scanersito desktop build (Linux). Requires cmake >= 3.24 and a C++17
-# compiler; libusb is fetched on first configure. The scanner needs no
-# Zadig/libusbK dance on Linux — libusb talks to the device directly.
+# scanersito desktop build (Linux / Raspberry Pi). Builds the CLI + server
+# (the GUI is Windows-only until the engine grows its Wayland backend).
+#
+# Raspberry Pi (Raspberry Pi OS Lite, 64-bit) — first time:
+#   sudo apt install -y git cmake g++ ninja-build libudev-dev
+#   git clone <repo> && cd scanersito
+#   git submodule update --init --recursive
+#   platform/linux/build.sh
+#
+# Run the server on boot (systemd), backups on a USB stick:
+#   build/linux/cli/scanersito --db /home/pi/shop.db serve \
+#       --backup-dir /media/usb/backups
+#
+# NOTE: this script has not yet been exercised on real hardware — the first
+# Pi build is the test. Report errors verbatim.
 set -e
 
 root="$(cd "$(dirname "$0")/../.." && pwd)"
@@ -12,3 +24,4 @@ cmake --build "$build" -j"$(nproc)"
 
 echo
 echo "Done: $build/cli/scanersito"
+echo "Test: $build/tests/scanersito_tests"

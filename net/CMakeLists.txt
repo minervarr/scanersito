@@ -13,8 +13,11 @@ target_include_directories(scanersito_net
 )
 target_link_libraries(scanersito_net PUBLIC scanersito_core)
 if(WIN32)
-    # winsock, required by httplib on Windows; Android/Linux need nothing extra.
+    # winsock, required by httplib on Windows.
     target_link_libraries(scanersito_net PRIVATE ws2_32)
+elseif(UNIX)
+    # httplib runs its request handlers on a thread pool.
+    target_link_libraries(scanersito_net PUBLIC Threads::Threads)
 endif()
 if(MSVC)
     target_compile_options(scanersito_net PRIVATE /W4 /bigobj)

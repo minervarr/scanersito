@@ -15,6 +15,12 @@ project(scanersito CXX C)   # C for sqlite3 and libusb
 set(CMAKE_CXX_STANDARD 17)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
 
+if(UNIX)
+    # Linux (Raspberry Pi server): sqlite/httplib/std::thread need pthread,
+    # sqlite needs dl. Windows gets these from the CRT.
+    find_package(Threads REQUIRED)
+endif()
+
 add_subdirectory(third_party/libusb)  # submodule (libusb-cmake v1.0.30) -> target `usb-1.0`
 
 enable_testing()

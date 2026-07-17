@@ -6,6 +6,9 @@ add_executable(scanersito
     src/os/paths.cpp     # per-user data directory resolution
 )
 target_link_libraries(scanersito PRIVATE scanersito_core scanersito_scanner scanersito_net)
+if(UNIX)
+    target_link_libraries(scanersito PRIVATE Threads::Threads) # std::thread
+endif()
 if(MSVC)
     target_compile_options(scanersito PRIVATE /W4)
 endif()

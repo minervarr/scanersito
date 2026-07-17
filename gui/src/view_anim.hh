@@ -16,12 +16,15 @@ struct ViewAnim {
     AnimatedFloat thumb{0.0f};      // scroll thumb visibility
 
     uint64_t seen_revision = 0;
+    bool     enabled = true; // --lean: weak hardware skips all motion
 
     // Call once per frame after input/controller work.
     void observe(const SaleController& ctl)
     {
-        if (ctl.revision() == seen_revision)
+        if (!enabled || ctl.revision() == seen_revision) {
+            seen_revision = ctl.revision();
             return;
+        }
         seen_revision = ctl.revision();
 
         if (ctl.last_added_line() > 0) {
@@ -34,6 +37,8 @@ struct ViewAnim {
 
     void on_wheel()
     {
+        if (!enabled)
+            return;
         thumb = AnimatedFloat(1.0f);
         thumb.set(0.0f, 0.9f, easeInOutCubic); // linger, then fade
     }

@@ -57,8 +57,12 @@ LRESULT CALLBACK wnd_proc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp)
     switch (msg) {
         case WM_CLOSE:
         case WM_DESTROY:
-            g_running = false;
-            PostQuitMessage(0);
+            // Only the salesman window owns the app's life: the customer
+            // display is created/destroyed by its toggle without quitting.
+            if (hwnd == g_salesman_hwnd) {
+                g_running = false;
+                PostQuitMessage(0);
+            }
             return 0;
         case WM_SIZE:
         case WM_PAINT:
@@ -156,8 +160,8 @@ constexpr const char* kFontRegular = "fonts/NewCM10-Book.otf";
 constexpr const char* kFontBold    = "fonts/NewCM10-Bold.otf";
 constexpr const char* kFontItalic  = "fonts/NewCM10-BookItalic.otf";
 
-void init_fonts(FileAssetReader& assets, const std::string& cache,
-                Renderer& a, Renderer& b)
+// Bake/load the fonts once (no GPU upload here — windows come and go).
+void init_fonts(FileAssetReader& assets, const std::string& cache)
 {
     std::vector<uint8_t> bytes;
     if (assets.read(kFontRegular, bytes))
@@ -175,16 +179,22 @@ void init_fonts(FileAssetReader& assets, const std::string& cache,
         }
         if (added)
             g_msdf.saveCache(cache.c_str());
-
-        // BOTH renderers upload before the CPU pixels are released.
-        g_msdf.ensureAtlasLoaded(cache.c_str());
-        a.initMsdf(g_msdf);
-        b.initMsdf(g_msdf);
-        g_msdf.releaseAtlasPixels();
-        g_msdf_ok = a.msdfReady() && b.msdfReady();
+        g_msdf_ok = g_msdf.valid();
     }
     if (!g_msdf_ok)
         std::fprintf(stderr, "[!] MSDF unavailable — curve/stroke text only\n");
+}
+
+// Upload the atlas to one renderer (re-hydrating the pixel bytes from the
+// cache — they are released after every upload). Called per window, so the
+// customer display can be created at any moment.
+void upload_msdf(Renderer& r, const std::string& cache)
+{
+    if (!g_msdf_ok)
+        return;
+    g_msdf.ensureAtlasLoaded(cache.c_str());
+    r.initMsdf(g_msdf);
+    g_msdf.releaseAtlasPixels();
 }
 
 // ── one window's rendering bundle ───────────────────────────────────────────
@@ -221,6 +231,8 @@ int main(int argc, char** argv)
 {
     std::string db_path;
     bool        local = false, keyboard = false, selftest = false;
+    bool        customer_start = false; // safety default: seller-only
+    bool        lean = false;           // weak hardware: no animations
     uint16_t    pid = scanner::UsbScanner::DEFAULT_PID;
 
     for (int i = 1; i < argc; ++i) {
@@ -229,6 +241,8 @@ int main(int argc, char** argv)
         else if (a == "--local")               local    = true;
         else if (a == "--keyboard")            keyboard = true;
         else if (a == "--selftest")            selftest = true;
+        else if (a == "--customer")            customer_start = true;
+        else if (a == "--lean")                lean     = true;
         else if (a == "--pid" && i + 1 < argc)
             pid = static_cast<uint16_t>(std::strtoul(argv[++i], nullptr, 16));
         else if (a == "--version") {
@@ -286,11 +300,12 @@ int main(int argc, char** argv)
         return ok ? 0 : 1;
     }
 
-    // ── windows + engine ────────────────────────────────────────────────────
+    // ── windows + engine. The customer display is DYNAMIC: created and
+    // destroyed by the header toggle (seller-only by default — at unsafe
+    // hours a glowing second screen is an invitation). ────────────────────
     Placement pl = place_windows();
     g_salesman_hwnd = make_window(L"scanersito — caja", pl.ax, pl.ay, pl.aw, pl.ah);
-    HWND client_hwnd = make_window(L"scanersito — cliente", pl.bx, pl.by, pl.bw, pl.bh);
-    if (!g_salesman_hwnd || !client_hwnd) {
+    if (!g_salesman_hwnd) {
         std::fprintf(stderr, "[x] window creation failed\n");
         return 1;
     }
@@ -298,10 +313,32 @@ int main(int argc, char** argv)
 
     FileAssetReader assets;
     View salesman(g_salesman_hwnd, assets);
-    View client(client_hwnd, assets);
     // Cache name is per-face-set: switching fonts must not reuse old bakes.
-    init_fonts(assets, db_path + ".msdf-serif.cache", *salesman.renderer,
-               *client.renderer);
+    const std::string msdf_cache = db_path + ".msdf-serif.cache";
+    init_fonts(assets, msdf_cache);
+    upload_msdf(*salesman.renderer, msdf_cache);
+
+    HWND                  customer_hwnd = nullptr;
+    std::unique_ptr<View> customer;
+
+    auto show_customer = [&](bool on) {
+        if (on && !customer) {
+            Placement p = place_windows(); // monitors may have changed
+            customer_hwnd = make_window(L"scanersito — cliente", p.bx, p.by,
+                                        p.bw, p.bh);
+            if (!customer_hwnd)
+                return;
+            customer = std::make_unique<View>(customer_hwnd, assets);
+            upload_msdf(*customer->renderer, msdf_cache);
+            SetForegroundWindow(g_salesman_hwnd); // focus stays at the caja
+        } else if (!on && customer) {
+            customer.reset(); // renderer/surface down before the window
+            DestroyWindow(customer_hwnd);
+            customer_hwnd = nullptr;
+        }
+        g_dirty = true;
+    };
+    show_customer(customer_start);
 
     // ── scanner (raw USB, same class as CLI/phone) ──────────────────────────
     std::unique_ptr<scanner::UsbScanner> usb;
@@ -311,6 +348,7 @@ int main(int argc, char** argv)
     std::string           scan_buffer;
     std::vector<gui::Hit> hits;         // rebuilt every frame by draw_salesman
     gui::ViewAnim         anim;
+    anim.enabled = !lean;
     size_t                scroll_back = 0; // rows scrolled back into history
     auto                  last = std::chrono::steady_clock::now();
 
@@ -385,6 +423,8 @@ int main(int argc, char** argv)
                 if (!hit.rect.contains(g_input.pointerX, g_input.pointerY))
                     continue;
                 if (hit.action == gui::ActExit)         { g_running = false; }
+                else if (hit.action == gui::ActToggleCustomer)
+                    show_customer(!customer);
                 else if (hit.action == gui::ActPayCash) ctl.pay("cash");
                 else if (hit.action == gui::ActPayYape) ctl.pay("yape");
                 else if (hit.action == gui::ActPayPlin) ctl.pay("plin");
@@ -437,18 +477,20 @@ int main(int argc, char** argv)
         gui::PointerState ptr{ g_input.pointerX, g_input.pointerY,
                                g_input.pointerDown };
 
-        // ── render: ONE controller, two windows ────────────────────────────
+        // ── render: ONE controller, one or two windows ─────────────────────
         hits.clear();
         {
             Canvas c = salesman.begin();
-            gui::draw_salesman(c, ctl, scan_buffer, scanner_ok, backend_label,
-                               ptr, anim, scroll_back, hits);
+            gui::draw_salesman(c, ctl, scan_buffer, scanner_ok,
+                               customer != nullptr, backend_label, ptr, anim,
+                               scroll_back, hits);
             salesman.end();
         }
-        {
-            Canvas c = client.begin();
-            gui::draw_client(c, ctl, gui::ViewAnim::thanks_alpha(ctl));
-            client.end();
+        if (customer) {
+            Canvas c = customer->begin();
+            gui::draw_client(c, ctl,
+                             lean ? 1.0f : gui::ViewAnim::thanks_alpha(ctl));
+            customer->end();
         }
     }
     return 0;

@@ -21,9 +21,9 @@ Color status_color(SaleController::StatusKind kind)
 
 void draw_salesman(Canvas& c, const SaleController& ctl,
                    const std::string& scan_buffer, bool scanner_ok,
-                   const std::string& backend_label, const PointerState& ptr,
-                   const ViewAnim& anim, size_t scroll_back_rows,
-                   std::vector<Hit>& hits)
+                   bool customer_on, const std::string& backend_label,
+                   const PointerState& ptr, const ViewAnim& anim,
+                   size_t scroll_back_rows, std::vector<Hit>& hits)
 {
     float w = c.w(), h = c.h();
     const TypeScale ts(h);
@@ -36,10 +36,18 @@ void draw_salesman(Canvas& c, const SaleController& ctl,
     c.textStyled("Scanersito", mx, h * 0.030f, ts.title, pal::ink,
                  FontStyle::Bold);
     c.text("caja", mx + w * 0.185f, h * 0.042f, ts.small, pal::faint);
-    c.textRight(backend_label, w * 0.70f, h * 0.042f, ts.caption, pal::faint);
-    c.textStyled(scanner_ok ? "escaner listo" : "escaner —", w * 0.72f,
+    c.textRight(backend_label, w * 0.58f, h * 0.042f, ts.caption, pal::faint);
+    c.textStyled(scanner_ok ? "escaner listo" : "escaner —", w * 0.60f,
                  h * 0.042f, ts.caption, scanner_ok ? pal::verde : pal::faint,
                  FontStyle::Italic);
+
+    // The customer display is OPT-IN: at unsafe hours a lit second screen
+    // facing the street is an invitation — off by default, one tap away.
+    Rect cust{ w * 0.72f, h * 0.028f, w * 0.14f, h * 0.036f };
+    paper_button(c, cust, customer_on ? "cliente: si" : "cliente: no",
+                 ts.caption, customer_on ? pal::verde : pal::hairline,
+                 pal::paper, customer_on ? pal::verde : pal::faint, ptr);
+    hits.push_back({ cust, ActToggleCustomer });
 
     Rect exit{ w * 0.88f, h * 0.028f, w * 0.07f, h * 0.036f };
     paper_button(c, exit, "salir", ts.caption + h * 0.002f, pal::lacre,

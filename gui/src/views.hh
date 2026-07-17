@@ -15,9 +15,10 @@ namespace gui {
 // Actions a click on the salesman window can trigger.
 enum Action : int {
     ActPayCash = 1, ActPayYape, ActPayPlin, ActPayCard, ActCancel,
-    ActExit, // kiosk windows have no title bar — exiting happens in-app
-    ActIncBase = 100, // + line index
-    ActDecBase = 300, // + line index
+    ActExit,           // kiosk windows have no title bar — exit is in-app
+    ActToggleCustomer, // show/hide the customer display (unsafe hours: off)
+    ActIncBase = 100,  // + line index
+    ActDecBase = 300,  // + line index
 };
 
 struct Hit {
@@ -35,9 +36,9 @@ constexpr size_t kSellerRows = 10;
 // the list (0 = follow newest). Fills `hits` for this frame.
 void draw_salesman(Canvas& c, const SaleController& ctl,
                    const std::string& scan_buffer, bool scanner_ok,
-                   const std::string& backend_label, const PointerState& ptr,
-                   const ViewAnim& anim, size_t scroll_back_rows,
-                   std::vector<Hit>& hits);
+                   bool customer_on, const std::string& backend_label,
+                   const PointerState& ptr, const ViewAnim& anim,
+                   size_t scroll_back_rows, std::vector<Hit>& hits);
 
 // Client window: same rows, big total, GRACIAS banner after payment.
 void draw_client(Canvas& c, const SaleController& ctl, float thanks_alpha);
