@@ -8,6 +8,8 @@
 #include "msdf.hh"
 #include "renderer.hh"
 
+#include "text_util.hh" // truncateToWidth
+
 #include "core/barcode.hpp"
 #include "core/money.hpp"
 #include "net/remote_backend.hpp"
@@ -39,16 +41,18 @@ static bool     g_font_ok = false;
 static MsdfFont g_msdf;
 static bool     g_msdf_ok = false;
 
-static constexpr const char* kFontRegular = "fonts/NewCMSans10-Regular.otf";
-static constexpr const char* kFontBold    = "fonts/NewCMSans10-Bold.otf";
+// The "papel y tinta" serif trio — identical to the desktop GUI.
+static constexpr const char* kFontRegular = "fonts/NewCM10-Book.otf";
+static constexpr const char* kFontBold    = "fonts/NewCM10-Bold.otf";
+static constexpr const char* kFontItalic  = "fonts/NewCM10-BookItalic.otf";
 
 // The LS2208 over USB OTG, driven with the SAME UsbScanner as the PC.
 static std::unique_ptr<scanner::UsbScanner> g_scanner;
 
-static std::string fmt_money(const core::Money& m)
-{
-    return "S/ " + m.to_string();
-}
+using gui::money;
+using gui::paper_button;
+using gui::rule;
+namespace pal = gui::pal;
 
 // Pin the window to 30fps (FIXED_SOURCE, seamless-only) so LTPO displays
 // don't hunt refresh modes — same rationale as the engine's demo host.
@@ -81,15 +85,20 @@ static void init_fonts(android_app* state)
             LOGE("curve font load failed (%s) — stroke fallback", kFontRegular);
     }
 
+    // Per-face-set cache name: the old sans bake must never be loaded.
     std::string cache = std::string(state->activity->internalDataPath) +
-                        "/msdf_cache.bin";
+                        "/msdf_serif_cache.bin";
 
     if (!g_msdf.valid()) {
         if (g_msdf.generate(*g_assets, kFontRegular, cache.c_str())) {
             bool added = false;
             if (!g_msdf.hasStyle(FontStyle::Bold)) {
                 g_msdf.ensureAtlasLoaded(cache.c_str());
-                added = g_msdf.addStyle(*g_assets, kFontBold, FontStyle::Bold);
+                added |= g_msdf.addStyle(*g_assets, kFontBold, FontStyle::Bold);
+            }
+            if (!g_msdf.hasStyle(FontStyle::Italic)) {
+                g_msdf.ensureAtlasLoaded(cache.c_str());
+                added |= g_msdf.addStyle(*g_assets, kFontItalic, FontStyle::Italic);
             }
             if (added)
                 g_msdf.saveCache(cache.c_str());
@@ -160,8 +169,18 @@ int32_t App::handle_input(android_app* app, AInputEvent* event)
 
     if (type == AINPUT_EVENT_TYPE_MOTION) {
         int32_t action = AMotionEvent_getAction(event) & AMOTION_EVENT_ACTION_MASK;
-        if (action == AMOTION_EVENT_ACTION_UP)
-            self->tap(AMotionEvent_getX(event, 0), AMotionEvent_getY(event, 0));
+        float   x = AMotionEvent_getX(event, 0);
+        float   y = AMotionEvent_getY(event, 0);
+        // Track the finger for letterpress press feedback on buttons.
+        if (action == AMOTION_EVENT_ACTION_DOWN ||
+            action == AMOTION_EVENT_ACTION_MOVE) {
+            self->ptr_ = { x, y, true };
+        } else if (action == AMOTION_EVENT_ACTION_UP) {
+            self->tap(x, y);
+            self->ptr_ = { -1, -1, false }; // touch has no hover after lift
+        } else if (action == AMOTION_EVENT_ACTION_CANCEL) {
+            self->ptr_ = { -1, -1, false };
+        }
         return 1;
     }
 
@@ -337,10 +356,22 @@ void App::act(int action)
                     int64_t q = cart_.lines()[line - 1].quantity;
                     if (q > 1) cart_.set_quantity(line, q - 1);
                     else       cart_.remove(line);
+                    bump_sale_anim(0); // total changed; nothing new to settle
                 }
             }
             break;
     }
+}
+
+void App::bump_sale_anim(size_t line)
+{
+    if (line > 0) {
+        settle_line_ = line;
+        settle_      = AnimatedFloat(1.0f);
+        settle_.set(0.0f, 0.35f, easeInOutCubic);
+    }
+    rule_anim_ = AnimatedFloat(0.0f);
+    rule_anim_.set(1.0f, 0.25f, easeInOutCubic);
 }
 
 // ── flows ───────────────────────────────────────────────────────────────────
@@ -420,6 +451,9 @@ void App::submit_barcode(const std::string& code)
             return;
         }
         auto out = cart_.add(*product, code);
+        for (size_t i = 0; i < cart_.lines().size(); ++i)
+            if (cart_.lines()[i].product_id == product->id)
+                bump_sale_anim(i + 1); // settle highlight + total rule
         if (out.stock_warning)
             set_status(product->name + " — stock " +
                        std::to_string(product->stock_cached) + ", se vende igual", 2);
@@ -456,7 +490,7 @@ void App::save_form()
     try {
         backend_->register_product(form_name_, "", 0, "", form_barcode_, price);
         log_intake("REG  " + form_name_ +
-                   (price ? "  " + fmt_money(*price) : "  (sin precio)"));
+                   (price ? "  " + money(*price) : "  (sin precio)"));
         qty_product_name_ = form_name_;
         qty_input_.clear();
         qty_cost_.clear();
@@ -523,7 +557,7 @@ void App::complete_sale(const char* payment_code)
         auto receipt = backend_->record_sale(request);
         cart_ = core::Cart{};
         set_status("VENTA #" + std::to_string(receipt.sale.id) + " COBRADA  " +
-                   fmt_money(receipt.sale.total), 1);
+                   money(receipt.sale.total), 1);
     } catch (const core::BackendError& e) {
         set_status(e.what(), 3); // cart intact — retry or cancel
     }
@@ -641,33 +675,27 @@ void App::add_hit(float x, float y, float w, float h, int action)
     hits_.push_back(Hit{x, y, w, h, action});
 }
 
-static Color status_color(int kind)
-{
-    switch (kind) {
-        case 1: return col::green;
-        case 2: return col::yellow;
-        case 3: return col::red;
-    }
-    return col::dim;
-}
-
 void App::draw_connect(Canvas& c)
 {
     float x = c.left(), y = c.top(), w = c.w(), h = c.h();
+    float mx = x + w * 0.06f, cw = w * 0.88f;
 
-    c.textStyled("CONECTAR AL SERVIDOR", x + w * 0.06f, y + h * 0.06f,
-                 h * 0.028f, col::text, FontStyle::Bold);
+    c.textStyled("Scanersito", mx, y + h * 0.030f, h * 0.032f, pal::ink,
+                 FontStyle::Bold);
+    c.textStyled("conectar al servidor", mx, y + h * 0.070f, h * 0.020f,
+                 pal::faint, FontStyle::Italic);
+    rule(c, mx, y + h * 0.100f, cw, h * 0.0022f);
 
     // The URL being typed; the default port is shown as a hint until typed.
     std::string shown = "http://" + ip_input_;
     if (ip_input_.find(':') == std::string::npos)
         shown += "_:7350";
-    c.rect(x + w * 0.06f, y + h * 0.115f, w * 0.88f, h * 0.055f, col::panel2,
-           w * 0.015f);
-    c.text(shown, x + w * 0.09f, y + h * 0.130f, h * 0.024f, col::accent);
+    c.rect(mx, y + h * 0.125f, cw, h * 0.055f, pal::hairline);
+    c.rect(mx + 2, y + h * 0.125f + 2, cw - 4, h * 0.055f - 4, pal::paper);
+    c.text(shown, mx + w * 0.03f, y + h * 0.140f, h * 0.024f, pal::verde);
 
-    c.text(status_, x + w * 0.06f, y + h * 0.195f, h * 0.019f,
-           status_color(status_kind_));
+    c.textStyled(status_, mx, y + h * 0.200f, h * 0.019f,
+                 gui::status_color(status_kind_), FontStyle::Italic);
 
     // Keypad: 1 2 3 / 4 5 6 / 7 8 9 / . 0 :  then  DEL | CONECTAR
     const char* keys[4][3] = { { "1", "2", "3" },
@@ -680,61 +708,64 @@ void App::draw_connect(Canvas& c)
                                 { ActDot, 0, ActColon } };
 
     float gap = w * 0.04f;
-    float bw  = (w - w * 0.12f - 2 * gap) / 3.0f;
+    float bw  = (cw - 2 * gap) / 3.0f;
     float bh  = h * 0.095f;
     float ky  = y + h * 0.25f;
 
     for (int row = 0; row < 4; ++row) {
         for (int coln = 0; coln < 3; ++coln) {
-            float bx = x + w * 0.06f + coln * (bw + gap);
-            float by = ky + row * (bh + h * 0.018f);
-            c.button(bx, by, bw, bh, keys[row][coln], col::btnIdle, col::text,
-                     w * 0.02f);
-            add_hit(bx, by, bw, bh, actions[row][coln]);
+            Rect r{ mx + coln * (bw + gap), ky + row * (bh + h * 0.018f),
+                    bw, bh };
+            paper_button(c, r, keys[row][coln], h * 0.026f, pal::hairline,
+                         pal::paper, pal::ink, ptr_);
+            add_hit(r.x, r.y, r.w, r.h, actions[row][coln]);
         }
     }
 
     float ry = ky + 4 * (bh + h * 0.018f);
-    float delW = bw;
-    c.button(x + w * 0.06f, ry, delW, bh, "DEL", col::btnIdle, col::text, w * 0.02f);
-    add_hit(x + w * 0.06f, ry, delW, bh, ActBackspace);
+    Rect del{ mx, ry, bw, bh };
+    paper_button(c, del, "DEL", h * 0.020f, pal::hairline, pal::paper,
+                 pal::faint, ptr_);
+    add_hit(del.x, del.y, del.w, del.h, ActBackspace);
 
-    float cx = x + w * 0.06f + delW + gap;
-    float cw = w * 0.88f - delW - gap;
-    c.button(cx, ry, cw, bh, "CONECTAR", col::accent, col::text, w * 0.02f);
-    add_hit(cx, ry, cw, bh, ActConnect);
+    Rect go{ mx + bw + gap, ry, cw - bw - gap, bh };
+    paper_button(c, go, "CONECTAR", h * 0.022f, pal::ink, pal::ink,
+                 pal::paper, ptr_);
+    add_hit(go.x, go.y, go.w, go.h, ActConnect);
 }
 
-// Header shared by Sale and Intake: title, mode toggle, USB, status strip.
+// Header shared by Sale and Intake: masthead, mode toggle, USB, status.
 void App::draw_header(Canvas& c)
 {
     float x = c.left(), y = c.top(), w = c.w(), h = c.h();
+    float mx = x + w * 0.04f, cw = w * 0.92f;
 
-    c.rect(x, y, w, h * 0.065f, col::panel);
-    c.textStyled("SCANERSITO", x + w * 0.04f, y + h * 0.020f, h * 0.026f,
-                 col::text, FontStyle::Bold);
+    c.textStyled("Scanersito", mx, y + h * 0.018f, h * 0.026f, pal::ink,
+                 FontStyle::Bold);
 
     // Device name — tap twice to change server (see ActReconnect).
-    c.text(cfg_name_, x + w * 0.30f, y + h * 0.024f, h * 0.016f, col::dim);
+    c.text(cfg_name_, x + w * 0.30f, y + h * 0.028f, h * 0.014f, pal::faint);
     add_hit(x + w * 0.28f, y, w * 0.22f, h * 0.065f, ActReconnect);
 
     bool sale = screen_ == Screen::Sale;
-    float mbw = w * 0.24f, mbh = h * 0.042f;
-    float mbx = x + w * 0.52f, mby = y + h * 0.012f;
-    c.button(mbx, mby, mbw, mbh, sale ? "VENTA" : "INGRESO",
-             sale ? col::accent : col::yellow, sale ? col::text : col::bg,
-             w * 0.015f);
-    add_hit(mbx, mby, mbw, mbh, ActMode);
+    Rect mode{ x + w * 0.52f, y + h * 0.014f, w * 0.24f, h * 0.040f };
+    if (sale) // quiet outlined; INGRESO state inverts to ink like a stamp
+        paper_button(c, mode, "VENTA", h * 0.017f, pal::ink, pal::paper,
+                     pal::ink, ptr_);
+    else
+        paper_button(c, mode, "INGRESO", h * 0.017f, pal::ink, pal::ink,
+                     pal::paper, ptr_);
+    add_hit(mode.x, mode.y, mode.w, mode.h, ActMode);
 
-    float ubw = w * 0.16f, ubh = h * 0.042f;
-    float ubx = x + w * 0.80f, uby = y + h * 0.012f;
-    c.button(ubx, uby, ubw, ubh, "USB",
-             scanner_open_ ? col::green : col::btnIdle,
-             scanner_open_ ? col::bg : col::text, w * 0.015f);
-    add_hit(ubx, uby, ubw, ubh, ActUsb);
+    Rect usb{ x + w * 0.80f, y + h * 0.014f, w * 0.16f, h * 0.040f };
+    paper_button(c, usb, scanner_open_ ? "usb listo" : "usb", h * 0.015f,
+                 scanner_open_ ? pal::verde : pal::hairline, pal::paper,
+                 scanner_open_ ? pal::verde : pal::faint, ptr_);
+    add_hit(usb.x, usb.y, usb.w, usb.h, ActUsb);
 
-    c.text(status_, x + w * 0.04f, y + h * 0.082f, h * 0.018f,
-           status_color(status_kind_));
+    rule(c, mx, y + h * 0.066f, cw, h * 0.0022f);
+    c.textStyled(status_, mx, y + h * 0.076f, h * 0.017f,
+                 gui::status_color(status_kind_), FontStyle::Italic);
 }
 
 // A 4-row numeric pad (1-9 / . 0 DEL) used by the Qty screen.
@@ -748,78 +779,94 @@ void App::draw_numpad(Canvas& c, float py, float area_h)
     float bh  = area_h / 4.6f;
     for (int row = 0; row < 4; ++row)
         for (int coln = 0; coln < 3; ++coln) {
-            const char* k  = keys[row][coln];
-            float       bx = x + w * 0.06f + coln * (bw + gap);
-            float       by = py + row * (bh * 1.15f);
-            c.button(bx, by, bw, bh, k, col::btnIdle, col::text, w * 0.02f);
+            const char* k = keys[row][coln];
+            Rect r{ x + w * 0.06f + coln * (bw + gap), py + row * (bh * 1.15f),
+                    bw, bh };
+            paper_button(c, r, k, bh * 0.30f, pal::hairline, pal::paper,
+                         k[1] ? pal::faint : pal::ink, ptr_);
             int action = (k[1] == 0 && k[0] == '.')
                              ? ActCharBase + '.'
                              : (k[1] == 0 ? ActCharBase + k[0] : ActBackspace);
-            add_hit(bx, by, bw, bh, action);
+            add_hit(r.x, r.y, r.w, r.h, action);
         }
 }
 
 void App::draw_sale(Canvas& c)
 {
     float x = c.left(), y = c.top(), w = c.w(), h = c.h();
+    float mx = x + w * 0.04f, cw = w * 0.92f;
     draw_header(c);
 
-    // Cart lines (tap a line to remove one unit).
-    float listY = y + h * 0.125f;
-    float rowH  = h * 0.048f;
+    // The ledger (tap a line to remove one unit).
+    float listY = y + h * 0.115f;
+    float rowH  = h * 0.052f;
     size_t max_rows = 11;
     const auto& lines = cart_.lines();
     size_t first = lines.size() > max_rows ? lines.size() - max_rows : 0;
     for (size_t i = first; i < lines.size(); ++i) {
         const auto& l  = lines[i];
         float       ry = listY + (i - first) * rowH;
-        c.rect(x + w * 0.03f, ry, w * 0.94f, rowH * 0.92f, col::panel2, w * 0.01f);
 
-        std::string name = l.product_name.substr(0, 20);
-        c.text(name, x + w * 0.05f, ry + rowH * 0.22f, rowH * 0.40f, col::text);
+        // Settle: the freshly scanned line fades from green-tinted paper.
+        if (settle_line_ == i + 1 && settle_.value() > 0.001f)
+            c.rect(mx - w * 0.01f, ry, cw + w * 0.02f, rowH * 0.94f,
+                   gui::mix(pal::paper, pal::settle, settle_.value()));
+
+        std::string name = truncateToWidth(c, l.product_name, cw * 0.58f,
+                                           rowH * 0.38f, FontStyle::Roman);
+        c.text(name, mx, ry + rowH * 0.10f, rowH * 0.38f, pal::ink);
 
         char qty[48];
         std::snprintf(qty, sizeof(qty), "%lld x %s",
                       static_cast<long long>(l.quantity),
-                      fmt_money(l.unit_price).c_str());
-        c.text(qty, x + w * 0.05f, ry + rowH * 0.62f, rowH * 0.28f, col::dim);
-        c.textRight(fmt_money(l.line_total()), x + w * 0.94f, ry + rowH * 0.30f,
-                    rowH * 0.38f, col::text);
-        add_hit(x + w * 0.03f, ry, w * 0.94f, rowH * 0.92f,
+                      money(l.unit_price).c_str());
+        c.text(qty, mx, ry + rowH * 0.56f, rowH * 0.26f, pal::faint);
+        c.textRight(money(l.line_total()), mx + cw, ry + rowH * 0.24f,
+                    rowH * 0.38f, pal::ink);
+        add_hit(mx - w * 0.01f, ry, cw + w * 0.02f, rowH * 0.92f,
                 ActRowBase + static_cast<int>(i));
+
+        rule(c, mx, ry + rowH * 0.94f, cw, h * 0.0014f);
     }
     if (lines.empty())
-        c.text("Escanea un producto...", x + w * 0.05f, listY + h * 0.02f,
-               h * 0.022f, col::dim);
+        c.textStyled("Escanee un producto...", mx, listY + h * 0.02f,
+                     h * 0.022f, pal::faint, FontStyle::Italic);
 
     // Scan buffer (typed digits awaiting Enter).
     if (!scan_buffer_.empty())
-        c.text("> " + scan_buffer_, x + w * 0.04f, y + h * 0.685f, h * 0.022f,
-               col::accent);
+        c.text("codigo:  " + scan_buffer_, mx, y + h * 0.685f, h * 0.022f,
+               pal::verde);
 
-    // Payment / cancel buttons.
+    // Payments: EFECTIVO is the ink-filled primary, like the desktop.
     float gap = w * 0.03f;
-    float bw  = (w - w * 0.08f - 2 * gap) / 3.0f;
-    float bh  = h * 0.085f;
+    float bw  = (cw - 2 * gap) / 3.0f;
+    float bh  = h * 0.080f;
     float by  = y + h * 0.735f;
-    struct Btn { const char* label; Color bg; Color fg; int action; };
+    struct Btn { const char* label; bool primary; Color tone; int action; };
     const Btn btns[3] = {
-        { "EFECTIVO", col::green,   col::bg,   ActPayCash },
-        { "YAPE",     col::accent,  col::text, ActPayYape },
-        { "CANCELAR", col::btnRec,  col::text, ActCancelSale },
+        { "EFECTIVO", true,  pal::ink,   ActPayCash },
+        { "YAPE",     false, pal::ink,   ActPayYape },
+        { "CANCELAR", false, pal::lacre, ActCancelSale },
     };
     for (int i = 0; i < 3; ++i) {
-        float bx = x + w * 0.04f + i * (bw + gap);
-        c.button(bx, by, bw, bh, btns[i].label, btns[i].bg, btns[i].fg, w * 0.02f);
-        add_hit(bx, by, bw, bh, btns[i].action);
+        Rect r{ mx + i * (bw + gap), by, bw, bh };
+        if (btns[i].primary)
+            paper_button(c, r, btns[i].label, h * 0.021f, pal::ink, pal::ink,
+                         pal::paper, ptr_);
+        else
+            paper_button(c, r, btns[i].label, h * 0.021f, btns[i].tone,
+                         pal::paper, btns[i].tone, ptr_);
+        add_hit(r.x, r.y, r.w, r.h, btns[i].action);
     }
 
-    // TOTAL bar.
-    c.rect(x, c.bottom() - h * 0.115f, w, h * 0.115f, col::panel);
-    c.textStyled("TOTAL", x + w * 0.05f, c.bottom() - h * 0.082f, h * 0.030f,
-                 col::text, FontStyle::Bold);
-    c.textRight(fmt_money(cart_.total()), x + w * 0.95f,
-                c.bottom() - h * 0.086f, h * 0.040f, col::text);
+    // The sum, ruled like a receipt foot; the thick rule draws in on change.
+    rule(c, mx, c.bottom() - h * 0.118f, cw, h * 0.0022f);
+    c.rect(mx, c.bottom() - h * 0.112f, cw * rule_anim_.value(), h * 0.0044f,
+           pal::ink);
+    c.textStyled("TOTAL", mx, c.bottom() - h * 0.082f, h * 0.030f, pal::ink,
+                 FontStyle::Bold);
+    c.textRight(money(cart_.total()), mx + cw, c.bottom() - h * 0.090f,
+                h * 0.042f, pal::verde);
 }
 
 void App::draw_intake(Canvas& c)
@@ -827,53 +874,63 @@ void App::draw_intake(Canvas& c)
     float x = c.left(), y = c.top(), w = c.w(), h = c.h();
     draw_header(c);
 
-    c.textStyled("INGRESO DE MERCADERIA", x + w * 0.04f, y + h * 0.13f,
-                 h * 0.024f, col::yellow, FontStyle::Bold);
-    c.text("Escanea: nuevos se registran, conocidos suman stock",
-           x + w * 0.04f, y + h * 0.17f, h * 0.017f, col::dim);
+    float mx = x + w * 0.04f, cw = w * 0.92f;
 
-    // Recent activity, newest first.
-    float rowY = y + h * 0.22f;
+    c.textStyled("Ingreso de mercaderia", mx, y + h * 0.125f, h * 0.026f,
+                 pal::ambar, FontStyle::Bold);
+    c.textStyled("nuevos se registran, conocidos suman stock", mx,
+                 y + h * 0.165f, h * 0.016f, pal::faint, FontStyle::Italic);
+    rule(c, mx, y + h * 0.195f, cw, h * 0.0016f);
+
+    // Recent activity, newest first — ledger lines.
+    float rowY = y + h * 0.225f;
     for (const std::string& line : intake_log_) {
-        c.text(line, x + w * 0.05f, rowY, h * 0.020f, col::text);
-        rowY += h * 0.035f;
+        c.text(line, mx + w * 0.01f, rowY, h * 0.019f, pal::ink);
+        rowY += h * 0.036f;
     }
     if (intake_log_.empty())
-        c.text("Sin movimientos todavia", x + w * 0.05f, rowY, h * 0.020f,
-               col::dim);
+        c.textStyled("Sin movimientos todavia", mx + w * 0.01f, rowY,
+                     h * 0.019f, pal::faint, FontStyle::Italic);
 
     if (!scan_buffer_.empty())
-        c.text("> " + scan_buffer_, x + w * 0.04f, y + h * 0.62f, h * 0.022f,
-               col::accent);
+        c.text("codigo:  " + scan_buffer_, mx, y + h * 0.62f, h * 0.022f,
+               pal::verde);
+}
+
+// Paper field: hairline box, ink border when focused, caret while focused.
+static void paper_field(Canvas& c, App* self, Rect r, const std::string& text,
+                        bool focused, int action)
+{
+    c.rect(r.x, r.y, r.w, r.h, focused ? gui::pal::ink : gui::pal::hairline);
+    float bw = focused ? 2.5f : 1.5f;
+    c.rect(r.x + bw, r.y + bw, r.w - 2 * bw, r.h - 2 * bw, gui::pal::paper);
+    c.text(text + (focused ? "_" : ""), r.x + r.w * 0.04f,
+           r.y + r.h * 0.26f, r.h * 0.44f, gui::pal::ink);
+    (void)self;
 }
 
 void App::draw_form(Canvas& c)
 {
     float x = c.left(), y = c.top(), w = c.w(), h = c.h();
+    float mx = x + w * 0.05f, cw = w * 0.90f;
 
-    c.textStyled("NUEVO PRODUCTO", x + w * 0.05f, y + h * 0.03f, h * 0.026f,
-                 col::text, FontStyle::Bold);
-    c.textRight(form_barcode_, x + w * 0.95f, y + h * 0.035f, h * 0.018f,
-                col::dim);
-    c.text(status_, x + w * 0.05f, y + h * 0.068f, h * 0.017f,
-           status_color(status_kind_));
+    c.textStyled("Nuevo producto", mx, y + h * 0.028f, h * 0.028f, pal::ink,
+                 FontStyle::Bold);
+    c.textRight(form_barcode_, mx + cw, y + h * 0.038f, h * 0.016f, pal::faint);
+    rule(c, mx, y + h * 0.066f, cw, h * 0.0022f);
+    c.textStyled(status_, mx, y + h * 0.075f, h * 0.016f,
+                 gui::status_color(status_kind_), FontStyle::Italic);
 
-    // NOMBRE field.
     bool nameF = !form_price_focused_;
-    c.text("NOMBRE", x + w * 0.05f, y + h * 0.100f, h * 0.016f, col::dim);
-    c.rect(x + w * 0.05f, y + h * 0.122f, w * 0.90f, h * 0.050f,
-           nameF ? col::track : col::panel2, w * 0.015f);
-    c.text(form_name_ + (nameF ? "_" : ""), x + w * 0.07f, y + h * 0.135f,
-           h * 0.022f, col::text);
-    add_hit(x + w * 0.05f, y + h * 0.122f, w * 0.90f, h * 0.050f, ActFieldName);
+    c.text("nombre", mx, y + h * 0.102f, h * 0.015f, pal::faint);
+    Rect nameR{ mx, y + h * 0.122f, cw, h * 0.050f };
+    paper_field(c, this, nameR, form_name_, nameF, ActFieldName);
+    add_hit(nameR.x, nameR.y, nameR.w, nameR.h, ActFieldName);
 
-    // PRECIO field.
-    c.text("PRECIO (S/)", x + w * 0.05f, y + h * 0.185f, h * 0.016f, col::dim);
-    c.rect(x + w * 0.05f, y + h * 0.207f, w * 0.44f, h * 0.050f,
-           form_price_focused_ ? col::track : col::panel2, w * 0.015f);
-    c.text(form_price_ + (form_price_focused_ ? "_" : ""), x + w * 0.07f,
-           y + h * 0.220f, h * 0.022f, col::text);
-    add_hit(x + w * 0.05f, y + h * 0.207f, w * 0.44f, h * 0.050f, ActFieldPrice);
+    c.text("precio (S/)", mx, y + h * 0.187f, h * 0.015f, pal::faint);
+    Rect priceR{ mx, y + h * 0.207f, cw * 0.48f, h * 0.050f };
+    paper_field(c, this, priceR, form_price_, form_price_focused_, ActFieldPrice);
+    add_hit(priceR.x, priceR.y, priceR.w, priceR.h, ActFieldPrice);
 
     // Keyboard: QWERTY for the name, digits row included; price uses it too.
     const char* rows[4] = { "1234567890", "QWERTYUIOP", "ASDFGHJKL", "ZXCVBNM." };
@@ -887,68 +944,74 @@ void App::draw_form(Canvas& c)
         for (int i = 0; i < n; ++i) {
             char        ch  = rows[r][i];
             std::string lab(1, ch);
-            float       bx = bx0 + i * (bw + gap);
-            float       by = kbY + r * (bh * 1.14f);
-            c.button(bx, by, bw, bh, lab, col::btnIdle, col::text, w * 0.01f);
-            add_hit(bx, by, bw, bh, ActCharBase + ch);
+            Rect kr{ bx0 + i * (bw + gap), kbY + r * (bh * 1.14f), bw, bh };
+            paper_button(c, kr, lab, bh * 0.34f, pal::hairline, pal::paper,
+                         pal::ink, ptr_);
+            add_hit(kr.x, kr.y, kr.w, kr.h, ActCharBase + ch);
         }
     }
     // Space + DEL row.
     float ry = kbY + 4 * (bh * 1.14f);
-    c.button(x + w * 0.05f, ry, w * 0.60f, bh, "ESPACIO", col::btnIdle,
-             col::text, w * 0.01f);
-    add_hit(x + w * 0.05f, ry, w * 0.60f, bh, ActCharBase + ' ');
-    c.button(x + w * 0.68f, ry, w * 0.27f, bh, "DEL", col::btnIdle, col::text,
-             w * 0.01f);
-    add_hit(x + w * 0.68f, ry, w * 0.27f, bh, ActBackspace);
+    Rect space{ mx, ry, w * 0.60f, bh };
+    paper_button(c, space, "espacio", bh * 0.28f, pal::hairline, pal::paper,
+                 pal::faint, ptr_);
+    add_hit(space.x, space.y, space.w, space.h, ActCharBase + ' ');
+    Rect del{ x + w * 0.68f, ry, w * 0.27f, bh };
+    paper_button(c, del, "DEL", bh * 0.28f, pal::hairline, pal::paper,
+                 pal::faint, ptr_);
+    add_hit(del.x, del.y, del.w, del.h, ActBackspace);
 
-    // GUARDAR / CANCELAR.
+    // GUARDAR (primary) / CANCELAR.
     float by = c.bottom() - h * 0.105f;
-    c.button(x + w * 0.05f, by, w * 0.55f, h * 0.075f, "GUARDAR", col::green,
-             col::bg, w * 0.02f);
-    add_hit(x + w * 0.05f, by, w * 0.55f, h * 0.075f, ActSave);
-    c.button(x + w * 0.64f, by, w * 0.31f, h * 0.075f, "CANCELAR", col::btnRec,
-             col::text, w * 0.02f);
-    add_hit(x + w * 0.64f, by, w * 0.31f, h * 0.075f, ActFormCancel);
+    Rect save{ mx, by, w * 0.55f, h * 0.075f };
+    paper_button(c, save, "GUARDAR", h * 0.021f, pal::ink, pal::ink,
+                 pal::paper, ptr_);
+    add_hit(save.x, save.y, save.w, save.h, ActSave);
+    Rect cancel{ x + w * 0.64f, by, w * 0.31f, h * 0.075f };
+    paper_button(c, cancel, "CANCELAR", h * 0.019f, pal::lacre, pal::paper,
+                 pal::lacre, ptr_);
+    add_hit(cancel.x, cancel.y, cancel.w, cancel.h, ActFormCancel);
 }
 
 void App::draw_qty(Canvas& c)
 {
     float x = c.left(), y = c.top(), w = c.w(), h = c.h();
+    float mx = x + w * 0.05f, cw = w * 0.90f;
 
-    c.textStyled("CANTIDAD RECIBIDA", x + w * 0.05f, y + h * 0.04f, h * 0.026f,
-                 col::text, FontStyle::Bold);
-    c.text(qty_product_name_, x + w * 0.05f, y + h * 0.085f, h * 0.022f,
-           col::accent);
-    c.text(status_, x + w * 0.05f, y + h * 0.125f, h * 0.017f,
-           status_color(status_kind_));
+    c.textStyled("Cantidad recibida", mx, y + h * 0.035f, h * 0.028f, pal::ink,
+                 FontStyle::Bold);
+    c.textStyled(qty_product_name_, mx, y + h * 0.082f, h * 0.021f, pal::verde,
+                 FontStyle::Italic);
+    rule(c, mx, y + h * 0.115f, cw, h * 0.0022f);
+    c.textStyled(status_, mx, y + h * 0.125f, h * 0.016f,
+                 gui::status_color(status_kind_), FontStyle::Italic);
 
     // CANTIDAD and COSTO side by side; tap to switch which one the pad edits.
     bool costF = qty_cost_focused_;
-    c.text("CANTIDAD", x + w * 0.05f, y + h * 0.160f, h * 0.015f, col::dim);
-    c.rect(x + w * 0.05f, y + h * 0.180f, w * 0.42f, h * 0.060f,
-           costF ? col::panel2 : col::track, w * 0.015f);
-    c.textStyled(qty_input_.empty() ? "1" : qty_input_, x + w * 0.08f,
-                 y + h * 0.196f, h * 0.028f, col::text, FontStyle::Bold);
-    add_hit(x + w * 0.05f, y + h * 0.180f, w * 0.42f, h * 0.060f, ActFieldQty);
+    c.text("cantidad", mx, y + h * 0.160f, h * 0.014f, pal::faint);
+    Rect qtyR{ mx, y + h * 0.180f, cw * 0.46f, h * 0.060f };
+    paper_field(c, this, qtyR, qty_input_.empty() ? "1" : qty_input_, !costF,
+                ActFieldQty);
+    add_hit(qtyR.x, qtyR.y, qtyR.w, qtyR.h, ActFieldQty);
 
-    c.text("COSTO UNIT (opcional)", x + w * 0.53f, y + h * 0.160f, h * 0.015f,
-           col::dim);
-    c.rect(x + w * 0.53f, y + h * 0.180f, w * 0.42f, h * 0.060f,
-           costF ? col::track : col::panel2, w * 0.015f);
-    c.text(qty_cost_.empty() ? "-" : "S/ " + qty_cost_, x + w * 0.56f,
-           y + h * 0.196f, h * 0.024f, col::text);
-    add_hit(x + w * 0.53f, y + h * 0.180f, w * 0.42f, h * 0.060f, ActFieldCost);
+    c.text("costo unit. (opcional)", mx + cw * 0.53f, y + h * 0.160f,
+           h * 0.014f, pal::faint);
+    Rect costR{ mx + cw * 0.53f, y + h * 0.180f, cw * 0.47f, h * 0.060f };
+    paper_field(c, this, costR, qty_cost_.empty() ? "-" : "S/ " + qty_cost_,
+                costF, ActFieldCost);
+    add_hit(costR.x, costR.y, costR.w, costR.h, ActFieldCost);
 
     draw_numpad(c, y + h * 0.27f, h * 0.42f);
 
     float by = c.bottom() - h * 0.105f;
-    c.button(x + w * 0.05f, by, w * 0.55f, h * 0.075f, "AGREGAR", col::green,
-             col::bg, w * 0.02f);
-    add_hit(x + w * 0.05f, by, w * 0.55f, h * 0.075f, ActQtyOk);
-    c.button(x + w * 0.64f, by, w * 0.31f, h * 0.075f, "CANCELAR", col::btnRec,
-             col::text, w * 0.02f);
-    add_hit(x + w * 0.64f, by, w * 0.31f, h * 0.075f, ActFormCancel);
+    Rect ok{ mx, by, w * 0.55f, h * 0.075f };
+    paper_button(c, ok, "AGREGAR", h * 0.021f, pal::ink, pal::ink, pal::paper,
+                 ptr_);
+    add_hit(ok.x, ok.y, ok.w, ok.h, ActQtyOk);
+    Rect cancel{ x + w * 0.64f, by, w * 0.31f, h * 0.075f };
+    paper_button(c, cancel, "CANCELAR", h * 0.019f, pal::lacre, pal::paper,
+                 pal::lacre, ptr_);
+    add_hit(cancel.x, cancel.y, cancel.w, cancel.h, ActFormCancel);
 }
 
 // ── frame / lifecycle ───────────────────────────────────────────────────────
@@ -972,12 +1035,21 @@ void App::draw_frame()
     g_msdf_quads.clear();
     hits_.clear();
 
+    // Advance the two informational motions (settle + total rule).
+    auto now = std::chrono::steady_clock::now();
+    if (last_frame_.time_since_epoch().count() != 0) {
+        float dt = std::chrono::duration<float>(now - last_frame_).count();
+        settle_.update(dt);
+        rule_anim_.update(dt);
+    }
+    last_frame_ = now;
+
     Canvas canvas(g_curves, g_renderer->width(), g_renderer->height(),
                   g_font_ok ? &g_font : nullptr, insetT, insetB, insetL, insetR);
     if (g_msdf_ok)
         canvas.useMsdf(&g_msdf, &g_msdf_quads);
 
-    canvas.clear(col::bg);
+    canvas.clear(pal::paper);
 
     switch (screen_) {
         case Screen::Connect: draw_connect(canvas); break;
@@ -1022,3 +1094,4 @@ void App::handle_cmd(android_app* app, int32_t cmd)
             break;
     }
 }
+

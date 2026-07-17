@@ -5,9 +5,14 @@
 
 #include <android_native_app_glue.h>
 
+#include "theme.hh" // shared papel-y-tinta identity (gui/src)
+
+#include "animated_float.hh"
+
 #include "core/backend.hpp"
 #include "core/cart.hpp"
 
+#include <chrono>
 #include <memory>
 #include <string>
 #include <vector>
@@ -80,6 +85,16 @@ private:
 
     bool scanner_open_   = false; // poll_scanner() auto-retries while false
     bool reconnect_arm_  = false; // first tap arms, second tap changes server
+
+    // Touch state for button press feedback + the two informational motions
+    // (same as the desktop: scan settle + total-rule draw-in).
+    gui::PointerState ptr_;
+    AnimatedFloat     settle_{0.0f};
+    AnimatedFloat     rule_anim_{1.0f};
+    size_t            settle_line_ = 0;
+    std::chrono::steady_clock::time_point last_frame_{};
+
+    void bump_sale_anim(size_t line); // restart settle (line>0) + total rule
 
     std::vector<Hit> hits_; // rebuilt every frame by the draw code
 

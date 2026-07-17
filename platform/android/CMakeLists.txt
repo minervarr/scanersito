@@ -70,6 +70,7 @@ target_include_directories(scanersito PRIVATE
     ${NATIVE_APP_GLUE}
     ${CMAKE_CURRENT_SOURCE_DIR}/src
     ${VK_CANVAS}/platform/android
+    ${REPO_ROOT}/gui/src   # theme.hh — the shared "papel y tinta" identity
 )
 
 target_compile_options(scanersito PRIVATE
