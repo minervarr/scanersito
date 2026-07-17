@@ -42,22 +42,34 @@ TEST(money_mixing_currencies_throws)
     CHECK_THROWS(pen + usd, std::invalid_argument);
 }
 
-TEST(money_formats_two_decimals)
+TEST(money_formats_international_style)
 {
-    CHECK_EQ(Money::from_minor(350).to_string(),  std::string("3.50"));
-    CHECK_EQ(Money::from_minor(5).to_string(),    std::string("0.05"));
-    CHECK_EQ(Money::from_minor(1000).to_string(), std::string("10.00"));
-    CHECK_EQ(Money::from_minor(0).to_string(),    std::string("0.00"));
-    CHECK_EQ(Money::from_minor(-350).to_string(), std::string("-3.50"));
+    // SI/international: comma decimal, space-grouped thousands.
+    CHECK_EQ(Money::from_minor(350).to_string(),  std::string("3,50"));
+    CHECK_EQ(Money::from_minor(5).to_string(),    std::string("0,05"));
+    CHECK_EQ(Money::from_minor(1000).to_string(), std::string("10,00"));
+    CHECK_EQ(Money::from_minor(0).to_string(),    std::string("0,00"));
+    CHECK_EQ(Money::from_minor(-350).to_string(), std::string("-3,50"));
+
+    CHECK_EQ(Money::from_minor(123450).to_string(),
+             std::string("1 234,50"));
+    CHECK_EQ(Money::from_minor(100000000).to_string(),
+             std::string("1 000 000,00"));
+    CHECK_EQ(Money::from_minor(-1234505).to_string(),
+             std::string("-12 345,05"));
+    CHECK_EQ(Money::from_minor(99999).to_string(), std::string("999,99"));
 }
 
 TEST(money_parses_decimal_text)
 {
-    // What a user types for `price set`: "3.50", "3.5", "3".
+    // What a user types for `price set`: dot AND comma both accepted.
     CHECK_EQ(Money::parse("3.50")->minor(), 350);
     CHECK_EQ(Money::parse("3.5")->minor(),  350);
     CHECK_EQ(Money::parse("3")->minor(),    300);
     CHECK_EQ(Money::parse("0.05")->minor(), 5);
+    CHECK_EQ(Money::parse("3,50")->minor(), 350);
+    CHECK_EQ(Money::parse("3,5")->minor(),  350);
+    CHECK_EQ(Money::parse("0,05")->minor(), 5);
 }
 
 TEST(money_parse_rejects_garbage)
@@ -67,7 +79,10 @@ TEST(money_parse_rejects_garbage)
     CHECK(!Money::parse("3.505").has_value()); // more precision than céntimos
     CHECK(!Money::parse("-1").has_value());    // prices are never negative
     CHECK(!Money::parse("3.").has_value());
-    CHECK(!Money::parse("1 2").has_value());
+    CHECK(!Money::parse("3,").has_value());
+    CHECK(!Money::parse("1 2").has_value());   // grouping is display-only
+    CHECK(!Money::parse("3.5,0").has_value()); // two separators
+    CHECK(!Money::parse("3,5.0").has_value());
 }
 
 TEST(money_equality_compares_amount_and_currency)

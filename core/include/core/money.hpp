@@ -31,15 +31,21 @@ public:
         return m;
     }
 
-    // Parse user-typed decimal text ("3.50", "3.5", "3") into money.
-    // Rejects anything else: negatives, extra precision, trailing dot,
-    // stray characters. Returns nullopt rather than guessing.
+    // Parse user-typed decimal text ("3.50", "3,50", "3.5", "3") — both dot
+    // and comma work as the decimal separator (sellers type either habit).
+    // Rejects anything else: negatives, extra precision, trailing separator,
+    // grouping spaces, mixed separators. Returns nullopt rather than guessing.
     static std::optional<Money> parse(const std::string& text,
                                       std::string currency = DEFAULT_CURRENCY)
     {
         if (text.empty()) return std::nullopt;
 
-        std::string::size_type dot = text.find('.');
+        std::string::size_type dot   = text.find('.');
+        std::string::size_type comma = text.find(',');
+        if (dot != std::string::npos && comma != std::string::npos)
+            return std::nullopt; // "3.5,0" — pick a lane
+        if (dot == std::string::npos) dot = comma;
+
         std::string whole = (dot == std::string::npos) ? text : text.substr(0, dot);
         std::string frac  = (dot == std::string::npos) ? ""   : text.substr(dot + 1);
 
@@ -65,15 +71,26 @@ public:
     int64_t            minor()    const { return minor_; }
     const std::string& currency() const { return currency_; }
 
-    // "3.50", "-3.50", "0.05" — no currency symbol; display layers add it.
+    // International/SI style: comma decimal, space-grouped thousands —
+    // "3,50", "1 234,50", "-12 345,05". No currency symbol; display layers
+    // add it. (Display only: parsing never accepts grouping spaces.)
     std::string to_string() const
     {
         int64_t abs   = minor_ < 0 ? -minor_ : minor_;
         int64_t whole = abs / MINOR_PER_MAJOR;
         int64_t cents = abs % MINOR_PER_MAJOR;
+
+        std::string digits  = std::to_string(whole);
+        std::string grouped;
+        for (size_t i = 0; i < digits.size(); ++i) {
+            if (i > 0 && (digits.size() - i) % 3 == 0)
+                grouped += ' ';
+            grouped += digits[i];
+        }
+
         std::string s = minor_ < 0 ? "-" : "";
-        s += std::to_string(whole);
-        s += '.';
+        s += grouped;
+        s += ',';
         s += static_cast<char>('0' + cents / 10);
         s += static_cast<char>('0' + cents % 10);
         return s;

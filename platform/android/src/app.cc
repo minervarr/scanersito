@@ -225,7 +225,8 @@ void App::key(int keycode)
             break;
         case Screen::Qty: {
             std::string& field = qty_cost_focused_ ? qty_cost_ : qty_input_;
-            if ((c >= '0' && c <= '9') || (c == '.' && qty_cost_focused_))
+            if ((c >= '0' && c <= '9') ||
+                ((c == '.' || c == ',') && qty_cost_focused_))
                 field.push_back(c);
             if (del && !field.empty()) field.pop_back();
             if (enter) confirm_qty();
@@ -277,7 +278,8 @@ void App::act(int action)
         std::string& field = qty_cost_focused_ ? qty_cost_ : qty_input_;
         if (action >= ActCharBase) {
             char c = static_cast<char>(action - ActCharBase);
-            if ((c >= '0' && c <= '9') || (c == '.' && qty_cost_focused_))
+            if ((c >= '0' && c <= '9') ||
+                ((c == '.' || c == ',') && qty_cost_focused_))
                 field.push_back(c);
         }
         else if (action == ActBackspace && !field.empty()) field.pop_back();
@@ -433,8 +435,8 @@ void App::submit_barcode(const std::string& code)
 void App::form_char(char c)
 {
     if (form_price_focused_) {
-        if ((c >= '0' && c <= '9') || c == '.')
-            form_price_.push_back(c);
+        if ((c >= '0' && c <= '9') || c == '.' || c == ',')
+            form_price_.push_back(c); // Money::parse takes both separators
     } else if (form_name_.size() < 40) {
         form_name_.push_back(c);
     }
