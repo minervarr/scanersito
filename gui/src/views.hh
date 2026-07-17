@@ -3,6 +3,7 @@
 #pragma once
 
 #include "sale_controller.hh"
+#include "theme.hh" // palette, TypeScale, PointerState, paper_button
 
 #include "canvas.hh"
 
@@ -22,12 +23,6 @@ enum Action : int {
 struct Hit {
     Rect rect;
     int  action;
-};
-
-// The cursor, for hover/pressed button states.
-struct PointerState {
-    float x = -1, y = -1;
-    bool  down = false;
 };
 
 struct ViewAnim; // view_anim.hh
