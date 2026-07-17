@@ -40,6 +40,7 @@
 namespace {
 
 bool        g_running = true;
+bool        g_dirty   = true; // event-driven rendering: draw only when set
 HWND        g_salesman_hwnd = nullptr;
 FrameInput  g_input;
 
@@ -47,8 +48,10 @@ LRESULT CALLBACK wnd_proc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp)
 {
     // Only the salesman window drives the app; the client display ignores
     // input entirely (it's a mirror, not a control surface).
-    if (hwnd == g_salesman_hwnd && win32_translate_input(hwnd, msg, wp, lp, g_input))
+    if (hwnd == g_salesman_hwnd && win32_translate_input(hwnd, msg, wp, lp, g_input)) {
+        g_dirty = true; // any input can change what's on screen
         return 0;
+    }
 
     switch (msg) {
         case WM_CLOSE:
@@ -56,6 +59,13 @@ LRESULT CALLBACK wnd_proc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp)
             g_running = false;
             PostQuitMessage(0);
             return 0;
+        case WM_SIZE:
+        case WM_PAINT:
+        case WM_SHOWWINDOW:
+            // Resize/expose: repaint on the next loop pass (DefWindowProc
+            // validates the paint region so WM_PAINT doesn't loop forever).
+            g_dirty = true;
+            break;
     }
     return DefWindowProcW(hwnd, msg, wp, lp);
 }
@@ -270,6 +280,12 @@ int main(int argc, char** argv)
     auto                  last = std::chrono::steady_clock::now();
 
     while (g_running) {
+        // Event-driven: sleep until a message arrives or the wake timeout
+        // fires. The timeout exists to (a) poll the USB scanner, (b) expire
+        // the GRACIAS banner — a UI showing a static cart burns no GPU.
+        DWORD wake_ms = ctl.thanks_active() ? 100 : (keyboard ? 250 : 50);
+        MsgWaitForMultipleObjects(0, nullptr, FALSE, wake_ms, QS_ALLINPUT);
+
         g_input.beginFrame();
         MSG msg;
         while (PeekMessageW(&msg, nullptr, 0, 0, PM_REMOVE)) {
@@ -278,6 +294,8 @@ int main(int argc, char** argv)
             DispatchMessageW(&msg);
         }
         if (!g_running) break;
+
+        bool was_thanks = ctl.thanks_active();
 
         auto  now = std::chrono::steady_clock::now();
         float dt  = std::chrono::duration<float>(now - last).count();
@@ -294,6 +312,7 @@ int main(int argc, char** argv)
             std::string code;
             code.swap(scan_buffer);
             ctl.scan(code);
+            g_dirty = true;
         }
         if (g_input.keyWentDown(VK_ESCAPE))
             break;
@@ -320,23 +339,35 @@ int main(int argc, char** argv)
         // Raw-USB scanner: auto-connect, poll, feed scans to the controller.
         if (!keyboard) {
             if (!scanner_ok && --usb_retry <= 0) {
-                usb_retry = 120; // ~2s at 60fps
+                usb_retry = 40; // ~2s at the 50ms wake cadence
                 usb       = std::make_unique<scanner::UsbScanner>(false);
                 std::string error;
                 scanner_ok = usb->open(pid, error);
                 if (!scanner_ok) usb.reset();
+                else             g_dirty = true; // "USB OK" indicator
             }
             if (scanner_ok && usb) {
                 std::string code, error;
                 auto st = usb->read_barcode(code, 5, error);
-                if (st == scanner::ReadStatus::Ok && !code.empty())
+                if (st == scanner::ReadStatus::Ok && !code.empty()) {
                     ctl.scan(code);
-                else if (st == scanner::ReadStatus::Error) {
+                    g_dirty = true;
+                } else if (st == scanner::ReadStatus::Error) {
                     scanner_ok = false;
                     usb.reset();
+                    g_dirty = true; // "USB --" indicator
                 }
             }
         }
+
+        // The GRACIAS banner appearing/expiring is a visual change too.
+        if (was_thanks != ctl.thanks_active())
+            g_dirty = true;
+
+        if (!g_dirty)
+            continue; // nothing changed — no rendering, GPU stays idle
+
+        g_dirty = false;
 
         // ── render: ONE controller, two windows ────────────────────────────
         hits.clear();

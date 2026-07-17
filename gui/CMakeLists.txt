@@ -32,21 +32,25 @@ vce_compile_slang(gui_shaders
     shape_frag
 )
 
-add_executable(two_window_spike
-    spike/two_window_spike.cc
-    ${CMAKE_SOURCE_DIR}/framework/vk_canvas/platform/windows/win32_platform.cc
-)
-add_dependencies(two_window_spike gui_shared_shaders gui_shaders)
+# Dev tooling only: the dual-renderer regression check. Not part of a
+# Release build — rerun it (Debug) after engine submodule updates.
+if(CMAKE_BUILD_TYPE STREQUAL "Debug")
+    add_executable(two_window_spike
+        spike/two_window_spike.cc
+        ${CMAKE_SOURCE_DIR}/framework/vk_canvas/platform/windows/win32_platform.cc
+    )
+    add_dependencies(two_window_spike gui_shared_shaders gui_shaders)
 
-set_target_properties(two_window_spike PROPERTIES
-    RUNTIME_OUTPUT_DIRECTORY ${CMAKE_CURRENT_BINARY_DIR})
+    set_target_properties(two_window_spike PROPERTIES
+        RUNTIME_OUTPUT_DIRECTORY ${CMAKE_CURRENT_BINARY_DIR})
 
-target_include_directories(two_window_spike PRIVATE
-    ${CMAKE_SOURCE_DIR}/framework/vk_canvas/platform/windows)
+    target_include_directories(two_window_spike PRIVATE
+        ${CMAKE_SOURCE_DIR}/framework/vk_canvas/platform/windows)
 
-target_link_libraries(two_window_spike vk_canvas_core user32)
-if(MSVC)
-    target_compile_options(two_window_spike PRIVATE /utf-8)
+    target_link_libraries(two_window_spike vk_canvas_core user32)
+    if(MSVC)
+        target_compile_options(two_window_spike PRIVATE /utf-8)
+    endif()
 endif()
 
 # ---- the real dual-display sale point --------------------------------------
