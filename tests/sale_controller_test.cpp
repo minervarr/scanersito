@@ -148,6 +148,60 @@ TEST(controller_cancel_clears_cart)
     CHECK(f.ctl->cart().empty());
 }
 
+TEST(controller_revision_tracks_cart_mutations_only)
+{
+    Fixture f;
+    uint64_t r0 = f.ctl->revision();
+
+    f.ctl->scan("0000000000000"); // refused: status changes, cart doesn't
+    CHECK_EQ(f.ctl->revision(), r0);
+
+    f.ctl->scan("7750049013952");
+    CHECK(f.ctl->revision() > r0);
+    uint64_t r1 = f.ctl->revision();
+
+    f.ctl->inc_line(1);
+    CHECK(f.ctl->revision() > r1);
+    uint64_t r2 = f.ctl->revision();
+
+    f.ctl->dec_line(1);
+    CHECK(f.ctl->revision() > r2);
+    uint64_t r3 = f.ctl->revision();
+
+    f.ctl->scan("7750049013952");
+    f.ctl->pay("cash");
+    CHECK(f.ctl->revision() > r3);
+    uint64_t r4 = f.ctl->revision();
+
+    f.ctl->pay("cash"); // empty cart: refused, no mutation
+    CHECK_EQ(f.ctl->revision(), r4);
+
+    f.ctl->scan("7750049013952");
+    uint64_t r5 = f.ctl->revision();
+    f.ctl->cancel();
+    CHECK(f.ctl->revision() > r5);
+}
+
+TEST(controller_last_added_line_follows_the_scan)
+{
+    Fixture f;
+    f.backend->register_product("Pan", "", 0, "", "22222222",
+                                Money::from_minor(50));
+
+    f.ctl->scan("7750049013952");
+    CHECK_EQ(f.ctl->last_added_line(), static_cast<size_t>(1));
+    f.ctl->scan("22222222");
+    CHECK_EQ(f.ctl->last_added_line(), static_cast<size_t>(2));
+    f.ctl->scan("7750049013952"); // accumulates into line 1
+    CHECK_EQ(f.ctl->last_added_line(), static_cast<size_t>(1));
+
+    f.ctl->scan("0000000000000"); // refused: marker unchanged
+    CHECK_EQ(f.ctl->last_added_line(), static_cast<size_t>(1));
+
+    f.ctl->cancel();
+    CHECK_EQ(f.ctl->last_added_line(), static_cast<size_t>(0)); // nothing to point at
+}
+
 TEST(controller_server_unreachable_reports_error)
 {
     net::RemoteBackend dead("http://127.0.0.1:1", "token");

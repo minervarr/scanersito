@@ -11,6 +11,7 @@
 // ============================================================================
 
 #include "sale_controller.hh"
+#include "view_anim.hh"
 #include "views.hh"
 
 #include "win32_platform.hh" // engine Win32 seams (from the submodule)
@@ -309,13 +310,29 @@ int main(int argc, char** argv)
 
     std::string           scan_buffer;
     std::vector<gui::Hit> hits;         // rebuilt every frame by draw_salesman
+    gui::ViewAnim         anim;
+    size_t                scroll_back = 0; // rows scrolled back into history
     auto                  last = std::chrono::steady_clock::now();
+
+    // Scan + audible refusal: the scanner beeps its own success, so only
+    // refusals (unknown/retired/unpriced — no cart change) get a sound.
+    auto scan_with_feedback = [&](const std::string& code) {
+        uint64_t before = ctl.revision();
+        ctl.scan(code);
+        if (ctl.revision() == before)
+            MessageBeep(MB_ICONWARNING);
+        else
+            scroll_back = 0; // a new item always snaps the ledger to newest
+        g_dirty = true;
+    };
 
     while (g_running) {
         // Event-driven: sleep until a message arrives or the wake timeout
-        // fires. The timeout exists to (a) poll the USB scanner, (b) expire
-        // the GRACIAS banner — a UI showing a static cart burns no GPU.
-        DWORD wake_ms = ctl.thanks_active() ? 100 : (keyboard ? 250 : 50);
+        // fires. Animations need ~60fps while live; otherwise the timeout
+        // just polls the USB scanner / expires the GRACIAS banner.
+        DWORD wake_ms = (anim.active() || ctl.thanks_active())
+                            ? 16
+                            : (keyboard ? 250 : 50);
         MsgWaitForMultipleObjects(0, nullptr, FALSE, wake_ms, QS_ALLINPUT);
 
         g_input.beginFrame();
@@ -343,11 +360,23 @@ int main(int argc, char** argv)
         if (g_input.keyWentDown(VK_RETURN) && !scan_buffer.empty()) {
             std::string code;
             code.swap(scan_buffer);
-            ctl.scan(code);
-            g_dirty = true;
+            scan_with_feedback(code);
         }
         if (g_input.keyWentDown(VK_ESCAPE))
             break;
+
+        // Wheel: look back through a long ticket (up = older rows).
+        if (g_input.wheelDelta != 0.0f) {
+            const auto& lines = ctl.cart().lines();
+            size_t max_back = lines.size() > gui::kSellerRows
+                                  ? lines.size() - gui::kSellerRows : 0;
+            int step = g_input.wheelDelta > 0 ? 1 : -1;
+            if (step > 0 && scroll_back < max_back)      ++scroll_back;
+            else if (step < 0 && scroll_back > 0)        --scroll_back;
+            if (scroll_back > max_back) scroll_back = max_back;
+            anim.on_wheel();
+            g_dirty = true;
+        }
 
         // Mouse: test this frame's click against last frame's hit zones
         // (one frame of lag is invisible at 60fps).
@@ -383,8 +412,7 @@ int main(int argc, char** argv)
                 std::string code, error;
                 auto st = usb->read_barcode(code, 5, error);
                 if (st == scanner::ReadStatus::Ok && !code.empty()) {
-                    ctl.scan(code);
-                    g_dirty = true;
+                    scan_with_feedback(code);
                 } else if (st == scanner::ReadStatus::Error) {
                     scanner_ok = false;
                     usb.reset();
@@ -393,8 +421,12 @@ int main(int argc, char** argv)
             }
         }
 
-        // The GRACIAS banner appearing/expiring is a visual change too.
-        if (was_thanks != ctl.thanks_active())
+        // Animations: observe controller changes, advance, keep frames
+        // coming while anything is in motion (incl. the GRACIAS fade).
+        anim.observe(ctl);
+        anim.update(dt);
+        if (anim.active() || ctl.thanks_active() ||
+            was_thanks != ctl.thanks_active())
             g_dirty = true;
 
         if (!g_dirty)
@@ -402,17 +434,20 @@ int main(int argc, char** argv)
 
         g_dirty = false;
 
+        gui::PointerState ptr{ g_input.pointerX, g_input.pointerY,
+                               g_input.pointerDown };
+
         // ── render: ONE controller, two windows ────────────────────────────
         hits.clear();
         {
             Canvas c = salesman.begin();
             gui::draw_salesman(c, ctl, scan_buffer, scanner_ok, backend_label,
-                               hits);
+                               ptr, anim, scroll_back, hits);
             salesman.end();
         }
         {
             Canvas c = client.begin();
-            gui::draw_client(c, ctl);
+            gui::draw_client(c, ctl, gui::ViewAnim::thanks_alpha(ctl));
             client.end();
         }
     }

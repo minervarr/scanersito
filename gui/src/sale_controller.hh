@@ -51,7 +51,15 @@ public:
     const std::string& status() const      { return status_; }
     StatusKind         status_kind() const { return status_kind_; }
     bool        thanks_active() const { return thanks_timer_ > 0.0f; }
+    float       thanks_remaining() const { return thanks_timer_; }
     core::Money thanks_total() const  { return thanks_total_; }
+
+    // ---- change signals (for view animations) ----
+    // Bumped on every CART mutation (accepted scan, +/- line, pay, cancel);
+    // refused scans only touch the status and do NOT bump it.
+    uint64_t revision() const { return revision_; }
+    // 1-based line the last accepted scan landed on; 0 = none/cart cleared.
+    size_t last_added_line() const { return last_added_line_; }
 
 private:
     void set_status(std::string message, StatusKind kind);
@@ -62,6 +70,8 @@ private:
     StatusKind     status_kind_ = StatusKind::Info;
     float          thanks_timer_ = 0.0f;
     core::Money    thanks_total_;
+    uint64_t       revision_ = 0;
+    size_t         last_added_line_ = 0;
 };
 
 } // namespace gui

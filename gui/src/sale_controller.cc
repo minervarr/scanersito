@@ -28,6 +28,10 @@ void SaleController::scan(const std::string& barcode)
         }
 
         auto out = cart_.add(*product, barcode);
+        ++revision_;
+        for (size_t i = 0; i < cart_.lines().size(); ++i)
+            if (cart_.lines()[i].product_id == product->id)
+                last_added_line_ = i + 1;
         if (out.stock_warning)
             set_status(product->name + " — stock " +
                        std::to_string(product->stock_cached) +
@@ -46,6 +50,7 @@ void SaleController::inc_line(size_t line_number)
     if (line_number < 1 || line_number > cart_.lines().size())
         return;
     cart_.set_quantity(line_number, cart_.lines()[line_number - 1].quantity + 1);
+    ++revision_;
 }
 
 void SaleController::dec_line(size_t line_number)
@@ -55,8 +60,12 @@ void SaleController::dec_line(size_t line_number)
     int64_t q = cart_.lines()[line_number - 1].quantity;
     if (q > 1)
         cart_.set_quantity(line_number, q - 1);
-    else
+    else {
         cart_.remove(line_number);
+        if (last_added_line_ > cart_.lines().size())
+            last_added_line_ = 0; // the marked row no longer exists
+    }
+    ++revision_;
 }
 
 void SaleController::pay(const std::string& payment_code)
@@ -79,9 +88,11 @@ void SaleController::pay(const std::string& payment_code)
 
     try {
         auto receipt = backend_.record_sale(request);
-        cart_         = core::Cart{};
-        thanks_timer_ = kThanksSeconds;
-        thanks_total_ = receipt.sale.total;
+        cart_            = core::Cart{};
+        ++revision_;
+        last_added_line_ = 0;
+        thanks_timer_    = kThanksSeconds;
+        thanks_total_    = receipt.sale.total;
         set_status("VENTA #" + std::to_string(receipt.sale.id) + " cobrada",
                    StatusKind::Ok);
     } catch (const core::BackendError& e) {
@@ -93,6 +104,8 @@ void SaleController::cancel()
 {
     if (!cart_.empty()) {
         cart_ = core::Cart{};
+        ++revision_;
+        last_added_line_ = 0;
         set_status("Venta cancelada", StatusKind::Warn);
     }
 }
