@@ -32,13 +32,19 @@ void draw_salesman(Canvas& c, const SaleController& ctl,
     float w = c.w(), h = c.h();
     c.clear(col::bg);
 
-    // Header: title + backend + scanner state.
+    // Header: title + backend + scanner state + in-app exit (kiosk mode:
+    // there is no title bar to close from).
     c.rect(0, 0, w, h * 0.07f, col::panel);
     c.textStyled("SCANERSITO — CAJA", w * 0.03f, h * 0.020f, h * 0.028f,
                  col::text, FontStyle::Bold);
-    c.textRight(backend_label, w * 0.80f, h * 0.028f, h * 0.016f, col::dim);
-    c.textRight(scanner_ok ? "USB OK" : "USB --", w * 0.97f, h * 0.028f,
+    c.textRight(backend_label, w * 0.72f, h * 0.028f, h * 0.016f, col::dim);
+    c.textRight(scanner_ok ? "USB OK" : "USB --", w * 0.86f, h * 0.028f,
                 h * 0.016f, scanner_ok ? col::green : col::dim);
+
+    float ebw = w * 0.09f, ebh = h * 0.042f;
+    float ebx = w * 0.885f, eby = h * 0.014f;
+    c.button(ebx, eby, ebw, ebh, "SALIR", col::btnRec, col::text, w * 0.008f);
+    hits.push_back({ Rect{ebx, eby, ebw, ebh}, ActExit });
 
     // Status strip.
     c.text(ctl.status(), w * 0.03f, h * 0.085f, h * 0.020f,

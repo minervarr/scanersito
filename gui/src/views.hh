@@ -14,6 +14,7 @@ namespace gui {
 // Actions a click on the salesman window can trigger.
 enum Action : int {
     ActPayCash = 1, ActPayYape, ActPayPlin, ActPayCard, ActCancel,
+    ActExit, // kiosk windows have no title bar — exiting happens in-app
     ActIncBase = 100, // + line index
     ActDecBase = 300, // + line index
 };

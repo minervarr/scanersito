@@ -82,8 +82,10 @@ HWND make_window(const wchar_t* title, int x, int y, int w, int h)
         RegisterClassW(&wc);
         registered = true;
     }
+    // Kiosk style: borderless popup — no title bar, no min/max/close. The
+    // app is exited from inside (SALIR button / ESC), like a real POS.
     return CreateWindowExW(0, L"scanersito_gui", title,
-                           WS_OVERLAPPEDWINDOW | WS_VISIBLE, x, y, w, h,
+                           WS_POPUP | WS_VISIBLE, x, y, w, h,
                            nullptr, nullptr, GetModuleHandleW(nullptr), nullptr);
 }
 
@@ -107,8 +109,9 @@ Placement place_windows()
             MONITORINFO info{};
             info.cbSize = sizeof(info);
             GetMonitorInfoW(mon, &info);
+            // rcMonitor (not rcWork): fullscreen kiosk covers the taskbar.
             reinterpret_cast<std::vector<MonitorRect>*>(p)->push_back(
-                { info.rcWork, (info.dwFlags & MONITORINFOF_PRIMARY) != 0 });
+                { info.rcMonitor, (info.dwFlags & MONITORINFOF_PRIMARY) != 0 });
             return TRUE;
         },
         reinterpret_cast<LPARAM>(&monitors));
@@ -126,13 +129,14 @@ Placement place_windows()
     int w0 = m0.right - m0.left, h0 = m0.bottom - m0.top;
 
     if (customer) {
+        // Each window fills its whole monitor.
         const RECT& m1 = customer->rect;
-        pl = { m0.left + w0 / 8, m0.top + h0 / 12, w0 * 3 / 4, h0 * 5 / 6,
-               m1.left, m1.top,
-               m1.right - m1.left, m1.bottom - m1.top };
+        pl = { m0.left, m0.top, w0, h0,
+               m1.left, m1.top, m1.right - m1.left, m1.bottom - m1.top };
     } else {
-        pl = { m0.left + 20,          m0.top + 40, w0 / 2 - 40, h0 - 120,
-               m0.left + w0 / 2 + 20, m0.top + 40, w0 / 2 - 40, h0 - 120 };
+        // One monitor: two borderless halves filling the screen.
+        pl = { m0.left,          m0.top, w0 / 2, h0,
+               m0.left + w0 / 2, m0.top, w0 / 2, h0 };
     }
     return pl;
 }
@@ -342,7 +346,8 @@ int main(int argc, char** argv)
             for (const gui::Hit& hit : hits) {
                 if (!hit.rect.contains(g_input.pointerX, g_input.pointerY))
                     continue;
-                if (hit.action == gui::ActPayCash)      ctl.pay("cash");
+                if (hit.action == gui::ActExit)         { g_running = false; }
+                else if (hit.action == gui::ActPayCash) ctl.pay("cash");
                 else if (hit.action == gui::ActPayYape) ctl.pay("yape");
                 else if (hit.action == gui::ActPayPlin) ctl.pay("plin");
                 else if (hit.action == gui::ActPayCard) ctl.pay("card");
