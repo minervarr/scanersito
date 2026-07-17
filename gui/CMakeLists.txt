@@ -85,7 +85,8 @@ add_custom_command(TARGET scanersito_gui POST_BUILD
     COMMAND ${CMAKE_COMMAND} -E make_directory
         ${CMAKE_CURRENT_BINARY_DIR}/assets/fonts
     COMMAND ${CMAKE_COMMAND} -E copy_if_different
-        ${CMAKE_SOURCE_DIR}/assets/fonts/newcomputermodern/NewCMSans10-Regular.otf
-        ${CMAKE_SOURCE_DIR}/assets/fonts/newcomputermodern/NewCMSans10-Bold.otf
+        ${CMAKE_SOURCE_DIR}/assets/fonts/newcomputermodern/NewCM10-Book.otf
+        ${CMAKE_SOURCE_DIR}/assets/fonts/newcomputermodern/NewCM10-Bold.otf
+        ${CMAKE_SOURCE_DIR}/assets/fonts/newcomputermodern/NewCM10-BookItalic.otf
         ${CMAKE_CURRENT_BINARY_DIR}/assets/fonts/
 )

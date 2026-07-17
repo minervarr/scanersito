@@ -148,8 +148,12 @@ bool     g_font_ok = false;
 MsdfFont g_msdf;
 bool     g_msdf_ok = false;
 
-constexpr const char* kFontRegular = "fonts/NewCMSans10-Regular.otf";
-constexpr const char* kFontBold    = "fonts/NewCMSans10-Bold.otf";
+// NewComputerModern SERIF — the typeset-receipt look ("papel y tinta").
+// Book (not Regular) as the text face: slightly darker strokes, reads better
+// on a white ground. Italic carries the human moments (status, GRACIAS).
+constexpr const char* kFontRegular = "fonts/NewCM10-Book.otf";
+constexpr const char* kFontBold    = "fonts/NewCM10-Bold.otf";
+constexpr const char* kFontItalic  = "fonts/NewCM10-BookItalic.otf";
 
 void init_fonts(FileAssetReader& assets, const std::string& cache,
                 Renderer& a, Renderer& b)
@@ -162,7 +166,11 @@ void init_fonts(FileAssetReader& assets, const std::string& cache,
         bool added = false;
         if (!g_msdf.hasStyle(FontStyle::Bold)) {
             g_msdf.ensureAtlasLoaded(cache.c_str());
-            added = g_msdf.addStyle(assets, kFontBold, FontStyle::Bold);
+            added |= g_msdf.addStyle(assets, kFontBold, FontStyle::Bold);
+        }
+        if (!g_msdf.hasStyle(FontStyle::Italic)) {
+            g_msdf.ensureAtlasLoaded(cache.c_str());
+            added |= g_msdf.addStyle(assets, kFontItalic, FontStyle::Italic);
         }
         if (added)
             g_msdf.saveCache(cache.c_str());
@@ -290,7 +298,8 @@ int main(int argc, char** argv)
     FileAssetReader assets;
     View salesman(g_salesman_hwnd, assets);
     View client(client_hwnd, assets);
-    init_fonts(assets, db_path + ".msdfcache", *salesman.renderer,
+    // Cache name is per-face-set: switching fonts must not reuse old bakes.
+    init_fonts(assets, db_path + ".msdf-serif.cache", *salesman.renderer,
                *client.renderer);
 
     // ── scanner (raw USB, same class as CLI/phone) ──────────────────────────

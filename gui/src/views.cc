@@ -8,6 +8,19 @@ namespace gui {
 
 namespace {
 
+// ── "papel y tinta" — the typeset-receipt palette ───────────────────────────
+// White paper, warm ink, hairline rules; one deep money-green accent (the
+// tone of banknotes and stamped seals); sealing-wax red for destructive acts.
+namespace pal {
+constexpr Color paper    = { 0.988f, 0.984f, 0.973f, 1.0f }; // #FCFBF8
+constexpr Color ink      = { 0.090f, 0.082f, 0.059f, 1.0f }; // #17150F
+constexpr Color faint    = { 0.540f, 0.520f, 0.480f, 1.0f }; // annotations
+constexpr Color hairline = { 0.890f, 0.878f, 0.839f, 1.0f }; // rules
+constexpr Color verde    = { 0.090f, 0.360f, 0.247f, 1.0f }; // #175C3F money
+constexpr Color lacre    = { 0.549f, 0.169f, 0.169f, 1.0f }; // #8C2B2B cancel
+constexpr Color ambar    = { 0.604f, 0.415f, 0.000f, 1.0f }; // dark warning
+} // namespace pal
+
 std::string money(const core::Money& m)
 {
     return "S/ " + m.to_string();
@@ -16,11 +29,29 @@ std::string money(const core::Money& m)
 Color status_color(SaleController::StatusKind kind)
 {
     switch (kind) {
-        case SaleController::StatusKind::Ok:    return col::green;
-        case SaleController::StatusKind::Warn:  return col::yellow;
-        case SaleController::StatusKind::Error: return col::red;
-        default:                                return col::dim;
+        case SaleController::StatusKind::Ok:    return pal::verde;
+        case SaleController::StatusKind::Warn:  return pal::ambar;
+        case SaleController::StatusKind::Error: return pal::lacre;
+        default:                                return pal::faint;
     }
+}
+
+// A 1px-ish rule — the structural element of the whole design.
+void rule(Canvas& c, float x, float y, float w, float px)
+{
+    c.rect(x, y, w, px, pal::hairline);
+}
+
+// Outlined button: hairline border (outer rect + inset paper rect), serif
+// label. `fill`/`label_color` invert it for the single primary action.
+void outlined_button(Canvas& c, Rect r, std::string_view label, float text_h,
+                     Color border, Color fill, Color label_color)
+{
+    float bw = r.h * 0.045f + 1.0f; // border weight scales gently
+    c.rect(r.x, r.y, r.w, r.h, border);
+    c.rect(r.x + bw, r.y + bw, r.w - 2 * bw, r.h - 2 * bw, fill);
+    c.textCentered(label, r.x + r.w / 2, r.y + (r.h - text_h) / 2, text_h,
+                   label_color);
 }
 
 } // namespace
@@ -30,136 +61,154 @@ void draw_salesman(Canvas& c, const SaleController& ctl,
                    const std::string& backend_label, std::vector<Hit>& hits)
 {
     float w = c.w(), h = c.h();
-    c.clear(col::bg);
+    c.clear(pal::paper);
 
-    // Header: title + backend + scanner state + in-app exit (kiosk mode:
-    // there is no title bar to close from).
-    c.rect(0, 0, w, h * 0.07f, col::panel);
-    c.textStyled("SCANERSITO — CAJA", w * 0.03f, h * 0.020f, h * 0.028f,
-                 col::text, FontStyle::Bold);
-    c.textRight(backend_label, w * 0.72f, h * 0.028f, h * 0.016f, col::dim);
-    c.textRight(scanner_ok ? "USB OK" : "USB --", w * 0.86f, h * 0.028f,
-                h * 0.016f, scanner_ok ? col::green : col::dim);
+    float mx = w * 0.05f;       // page margin
+    float cw = w - 2 * mx;      // content width
 
-    float ebw = w * 0.09f, ebh = h * 0.042f;
-    float ebx = w * 0.885f, eby = h * 0.014f;
-    c.button(ebx, eby, ebw, ebh, "SALIR", col::btnRec, col::text, w * 0.008f);
-    hits.push_back({ Rect{ebx, eby, ebw, ebh}, ActExit });
+    // Masthead: the shop's name set like a book title, annotations beside.
+    c.textStyled("Scanersito", mx, h * 0.030f, h * 0.034f, pal::ink,
+                 FontStyle::Bold);
+    c.text("caja", mx + w * 0.185f, h * 0.042f, h * 0.018f, pal::faint);
+    c.textRight(backend_label, w * 0.70f, h * 0.042f, h * 0.014f, pal::faint);
+    c.textStyled(scanner_ok ? "escaner listo" : "escaner —", w * 0.72f,
+                 h * 0.042f, h * 0.014f, scanner_ok ? pal::verde : pal::faint,
+                 FontStyle::Italic);
 
-    // Status strip.
-    c.text(ctl.status(), w * 0.03f, h * 0.085f, h * 0.020f,
-           status_color(ctl.status_kind()));
+    Rect exit{ w * 0.88f, h * 0.028f, w * 0.07f, h * 0.036f };
+    outlined_button(c, exit, "salir", h * 0.016f, pal::lacre, pal::paper,
+                    pal::lacre);
+    hits.push_back({ exit, ActExit });
 
-    // Cart rows: [-] and [+] zones at the right of each row.
-    float rowH  = h * 0.055f;
-    float listY = h * 0.13f;
+    rule(c, mx, h * 0.085f, cw, h * 0.0022f);
+
+    // Status: an italic marginal note under the masthead.
+    c.textStyled(ctl.status(), mx, h * 0.098f, h * 0.019f,
+                 status_color(ctl.status_kind()), FontStyle::Italic);
+
+    // The ledger: hairline-separated rows, prices right-aligned.
+    float listY = h * 0.145f;
+    float rowH  = h * 0.058f;
     const auto& lines = ctl.cart().lines();
     size_t max_rows = 10;
     size_t first    = lines.size() > max_rows ? lines.size() - max_rows : 0;
     for (size_t i = first; i < lines.size(); ++i) {
         const auto& l  = lines[i];
         float       ry = listY + (i - first) * rowH;
-        c.rect(w * 0.02f, ry, w * 0.96f, rowH * 0.90f, col::panel2, w * 0.008f);
 
-        c.text(l.product_name.substr(0, 28), w * 0.045f, ry + rowH * 0.16f,
-               rowH * 0.34f, col::text);
+        c.text(l.product_name.substr(0, 30), mx, ry + rowH * 0.10f,
+               rowH * 0.36f, pal::ink);
         char sub[64];
         std::snprintf(sub, sizeof(sub), "%lld x %s",
                       static_cast<long long>(l.quantity),
                       money(l.unit_price).c_str());
-        c.text(sub, w * 0.045f, ry + rowH * 0.56f, rowH * 0.26f, col::dim);
+        c.text(sub, mx, ry + rowH * 0.54f, rowH * 0.24f, pal::faint);
 
-        c.textRight(money(l.line_total()), w * 0.78f, ry + rowH * 0.28f,
-                    rowH * 0.34f, col::text);
+        c.textRight(money(l.line_total()), mx + cw * 0.76f, ry + rowH * 0.22f,
+                    rowH * 0.34f, pal::ink);
 
-        int idx = static_cast<int>(i);
-        c.button(w * 0.81f, ry + rowH * 0.10f, w * 0.07f, rowH * 0.70f, "-",
-                 col::btnIdle, col::text, w * 0.008f);
-        hits.push_back({ Rect{w * 0.81f, ry + rowH * 0.10f, w * 0.07f,
-                              rowH * 0.70f}, ActDecBase + idx });
-        c.button(w * 0.895f, ry + rowH * 0.10f, w * 0.07f, rowH * 0.70f, "+",
-                 col::btnIdle, col::text, w * 0.008f);
-        hits.push_back({ Rect{w * 0.895f, ry + rowH * 0.10f, w * 0.07f,
-                              rowH * 0.70f}, ActIncBase + idx });
+        // Quantity controls: quiet outlined squares at the row's far right.
+        int   idx = static_cast<int>(i);
+        float bs  = rowH * 0.62f;
+        Rect  dec{ mx + cw * 0.82f, ry + rowH * 0.12f, bs, bs };
+        Rect  inc{ mx + cw * 0.82f + bs * 1.35f, ry + rowH * 0.12f, bs, bs };
+        outlined_button(c, dec, "-", bs * 0.42f, pal::hairline, pal::paper, pal::ink);
+        outlined_button(c, inc, "+", bs * 0.42f, pal::hairline, pal::paper, pal::ink);
+        hits.push_back({ dec, ActDecBase + idx });
+        hits.push_back({ inc, ActIncBase + idx });
+
+        rule(c, mx, ry + rowH * 0.94f, cw, h * 0.0016f);
     }
     if (lines.empty())
-        c.text("Escanea o escribe un codigo y pulsa Enter...", w * 0.045f,
-               listY + h * 0.02f, h * 0.022f, col::dim);
+        c.textStyled("Escanee un producto, o escriba el codigo y pulse Enter.",
+                     mx, listY + h * 0.02f, h * 0.021f, pal::faint,
+                     FontStyle::Italic);
 
-    // The barcode being typed.
+    // The barcode being typed, like a pencil note in the margin.
     if (!scan_buffer.empty())
-        c.text("> " + scan_buffer, w * 0.03f, h * 0.70f, h * 0.024f, col::accent);
+        c.text("codigo:  " + scan_buffer, mx, h * 0.715f, h * 0.022f, pal::verde);
 
-    // Payment / cancel buttons.
-    struct Btn { const char* label; Color bg; Color fg; int action; };
+    // Payments: one ink-filled primary (cash — the shop's real default),
+    // the rest outlined and quiet; cancel in sealing-wax red.
+    struct Btn { const char* label; bool primary; Color tone; int action; };
     const Btn btns[5] = {
-        { "EFECTIVO", col::green,  col::bg,   ActPayCash },
-        { "YAPE",     col::accent, col::text, ActPayYape },
-        { "PLIN",     col::track,  col::text, ActPayPlin },
-        { "TARJETA",  col::track,  col::text, ActPayCard },
-        { "CANCELAR", col::btnRec, col::text, ActCancel },
+        { "EFECTIVO", true,  pal::ink,   ActPayCash },
+        { "YAPE",     false, pal::ink,   ActPayYape },
+        { "PLIN",     false, pal::ink,   ActPayPlin },
+        { "TARJETA",  false, pal::ink,   ActPayCard },
+        { "CANCELAR", false, pal::lacre, ActCancel },
     };
-    float gap = w * 0.02f;
-    float bw  = (w - w * 0.06f - 4 * gap) / 5.0f;
-    float by  = h * 0.755f;
-    float bh  = h * 0.09f;
+    float gap = cw * 0.02f;
+    float bw  = (cw - 4 * gap) / 5.0f;
+    float by  = h * 0.765f;
+    float bh  = h * 0.075f;
     for (int i = 0; i < 5; ++i) {
-        float bx = w * 0.03f + i * (bw + gap);
-        c.button(bx, by, bw, bh, btns[i].label, btns[i].bg, btns[i].fg,
-                 w * 0.01f);
-        hits.push_back({ Rect{bx, by, bw, bh}, btns[i].action });
+        Rect r{ mx + i * (bw + gap), by, bw, bh };
+        if (btns[i].primary)
+            outlined_button(c, r, btns[i].label, h * 0.022f, pal::ink,
+                            pal::ink, pal::paper);
+        else
+            outlined_button(c, r, btns[i].label, h * 0.022f, btns[i].tone,
+                            pal::paper, btns[i].tone);
+        hits.push_back({ r, btns[i].action });
     }
 
-    // TOTAL bar.
-    c.rect(0, h * 0.88f, w, h * 0.12f, col::panel);
-    c.textStyled("TOTAL", w * 0.03f, h * 0.915f, h * 0.035f, col::text,
-                 FontStyle::Bold);
-    c.textRight(money(ctl.cart().total()), w * 0.97f, h * 0.905f, h * 0.050f,
-                col::text);
+    // The sum, ruled like the foot of a receipt: one thin line, one thick.
+    rule(c, mx, h * 0.875f, cw, h * 0.0022f);
+    c.rect(mx, h * 0.882f, cw, h * 0.0044f, pal::ink);
+    c.textStyled("TOTAL", mx, h * 0.915f, h * 0.034f, pal::ink, FontStyle::Bold);
+    c.textRight(money(ctl.cart().total()), mx + cw, h * 0.905f, h * 0.052f,
+                pal::verde);
 }
 
 void draw_client(Canvas& c, const SaleController& ctl)
 {
     float w = c.w(), h = c.h();
-    c.clear(col::bg);
+    c.clear(pal::paper);
+
+    float mx = w * 0.10f; // wider margins: this window is the receipt itself
+    float cw = w - 2 * mx;
 
     if (ctl.thanks_active()) {
-        // Post-sale banner: what was charged, big and friendly.
-        c.textStyled("GRACIAS POR SU COMPRA", w * 0.5f - w * 0.32f, h * 0.38f,
-                     h * 0.05f, col::green, FontStyle::Bold);
+        c.textCentered("Gracias por su compra", w * 0.5f, h * 0.36f, h * 0.045f,
+                       pal::ink); // curve-metric centering is exact for Roman
+        rule(c, w * 0.38f, h * 0.455f, w * 0.24f, h * 0.0022f);
         c.textCentered(money(ctl.thanks_total()), w * 0.5f, h * 0.50f,
-                       h * 0.07f, col::text);
+                       h * 0.075f, pal::verde);
         return;
     }
 
-    c.rect(0, 0, w, h * 0.09f, col::panel);
-    c.textStyled("SU COMPRA", w * 0.04f, h * 0.028f, h * 0.035f, col::text,
-                 FontStyle::Bold);
+    c.textStyled("Su compra", mx, h * 0.045f, h * 0.036f, pal::ink,
+                 FontStyle::Italic);
+    rule(c, mx, h * 0.105f, cw, h * 0.0022f);
 
-    float rowH  = h * 0.065f;
-    float listY = h * 0.13f;
+    float rowH  = h * 0.070f;
+    float listY = h * 0.140f;
     const auto& lines = ctl.cart().lines();
     size_t max_rows = 9;
     size_t first    = lines.size() > max_rows ? lines.size() - max_rows : 0;
     for (size_t i = first; i < lines.size(); ++i) {
         const auto& l  = lines[i];
         float       ry = listY + (i - first) * rowH;
-        char line[96];
-        std::snprintf(line, sizeof(line), "%lld x %s",
-                      static_cast<long long>(l.quantity),
-                      l.product_name.substr(0, 26).c_str());
-        c.text(line, w * 0.06f, ry, rowH * 0.42f, col::text);
-        c.textRight(money(l.line_total()), w * 0.94f, ry, rowH * 0.42f,
-                    col::text);
+        char qty[16];
+        std::snprintf(qty, sizeof(qty), "%lld x",
+                      static_cast<long long>(l.quantity));
+        c.text(qty, mx, ry, rowH * 0.38f, pal::faint);
+        c.text(l.product_name.substr(0, 24), mx + cw * 0.12f, ry, rowH * 0.38f,
+               pal::ink);
+        c.textRight(money(l.line_total()), mx + cw, ry, rowH * 0.38f, pal::ink);
+        rule(c, mx, ry + rowH * 0.72f, cw, h * 0.0014f);
     }
     if (lines.empty())
-        c.text("Bienvenido", w * 0.06f, h * 0.45f, h * 0.04f, col::dim);
+        c.textStyled("Bienvenido", mx, h * 0.45f, h * 0.045f, pal::faint,
+                     FontStyle::Italic);
 
-    c.rect(0, h * 0.85f, w, h * 0.15f, col::panel);
-    c.textStyled("TOTAL", w * 0.06f, h * 0.895f, h * 0.045f, col::text,
-                 FontStyle::Bold);
-    c.textRight(money(ctl.cart().total()), w * 0.94f, h * 0.885f, h * 0.065f,
-                col::green);
+    // Receipt foot: thin rule, thick rule, the amount that matters.
+    rule(c, mx, h * 0.835f, cw, h * 0.0022f);
+    c.rect(mx, h * 0.843f, cw, h * 0.005f, pal::ink);
+    c.textStyled("TOTAL", mx, h * 0.885f, h * 0.042f, pal::ink, FontStyle::Bold);
+    c.textRight(money(ctl.cart().total()), mx + cw, h * 0.872f, h * 0.068f,
+                pal::verde);
 }
 
 } // namespace gui
