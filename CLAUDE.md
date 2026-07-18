@@ -92,6 +92,12 @@ One platform-agnostic core; every UI is a thin client of the same seam.
   core types <-> JSON for both `ApiServer` and `RemoteBackend`. Auth =
   per-device token (`X-Device-Token`), issued at `/api/devices/register`.
   `net/` is the only component allowed to include httplib/nlohmann-json.
+- **Bulk editing is a spreadsheet, not a screen:** `core/csv_catalog` exports
+  the catalog to CSV and re-imports edits — every import row goes through
+  `Backend` (works local AND remote; stock changes stay ledger movements),
+  so LibreOffice/Excel is the data-entry surface with no new UI. The CLI
+  `wedge` command types raw-USB scans into any focused app (SendInput) so the
+  OPOS-mode scanner can feed a spreadsheet too.
 - **Scanner:** Zebra LS2208 in IBM Hand-held (OPOS) mode — NOT a HID
   keyboard. `scanner/` drives it via libusb on every platform: desktop opens
   by VID/PID (Windows needs the libusbK driver via Zadig); Android wraps a

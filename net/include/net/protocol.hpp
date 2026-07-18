@@ -36,6 +36,7 @@ inline json product_to_json(const core::Product& p)
           p.current_price ? json(p.current_price->currency()) : json(nullptr) },
         { "stock_cached", p.stock_cached },
         { "created_at", p.created_at },
+        { "barcode", p.barcode },
     };
 }
 
@@ -50,6 +51,7 @@ inline core::Product product_from_json(const json& j)
     p.is_active    = j.value("is_active", true);
     p.stock_cached = j.value("stock_cached", static_cast<int64_t>(0));
     p.created_at   = j.value("created_at", "");
+    p.barcode      = j.value("barcode", "");
     if (j.contains("current_price_minor") && !j["current_price_minor"].is_null())
         p.current_price = core::Money::from_minor(
             j["current_price_minor"].get<int64_t>(),

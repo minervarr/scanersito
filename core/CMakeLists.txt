@@ -14,6 +14,7 @@ add_library(scanersito_core STATIC
     src/services/inventory_service.cpp
     src/services/sales_service.cpp
     src/backend_local.cpp
+    src/csv_catalog.cpp
 )
 target_include_directories(scanersito_core PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/include)
 target_link_libraries(scanersito_core PRIVATE sqlite3)

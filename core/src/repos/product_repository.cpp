@@ -6,10 +6,14 @@ namespace core {
 
 namespace {
 
-// Column list shared by every product SELECT so row mapping stays in one place.
+// Column list shared by every product SELECT so row mapping stays in one
+// place. The barcode is a read-only subquery join (first attached barcode)
+// so exports/lists can identify rows without a per-product lookup.
 constexpr const char* PRODUCT_COLUMNS =
     "id, name, brand, size_value, size_unit, is_active, "
-    "current_price_minor, stock_cached, created_at";
+    "current_price_minor, stock_cached, created_at, "
+    "(SELECT pb.barcode FROM product_barcodes pb "
+    " WHERE pb.product_id = products.id ORDER BY pb.barcode LIMIT 1)";
 
 Product read_product(const db::Statement& stmt)
 {
@@ -24,6 +28,8 @@ Product read_product(const db::Statement& stmt)
         p.current_price = Money::from_minor(stmt.column_int(6));
     p.stock_cached = stmt.column_int(7);
     p.created_at   = stmt.column_text(8);
+    if (!stmt.column_is_null(9))
+        p.barcode = stmt.column_text(9);
     return p;
 }
 

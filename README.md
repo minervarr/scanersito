@@ -72,6 +72,31 @@ on (`--customer` starts with it on). Same flags as the CLI (`--db`,
 sleeps — for weak hardware) and `--selftest` (headless wiring proof). Scan
 with the USB scanner or type the barcode + Enter; SALIR button or ESC exits.
 
+## Bulk editing with a spreadsheet (LibreOffice / Excel)
+
+Editing lots of products on the phone is slow. Instead, use a spreadsheet:
+
+```
+scanersito export catalogo.csv     # write the catalog out
+#  → open catalogo.csv in LibreOffice/Excel; change prices, add rows,
+#    and fill the "ingreso" column with what a delivery brought (+ optional
+#    "costo_unit"). The "stock" column is read-only — stock only changes
+#    through "ingreso".
+scanersito import catalogo.csv     # apply it (prints a summary; bad rows skipped)
+```
+
+CSV is `;`-separated with comma decimals (Spanish-locale spreadsheet default)
+and a UTF-8 BOM so Excel reads accents. Import flows through the same backend
+operations as every client, so it works against the local DB **or** the LAN
+server, and every stock change stays a ledger movement. Note: `ingreso` is a
+per-delivery delta — don't import the same file twice, and export a fresh one
+for the next delivery.
+
+**Scanner into a spreadsheet:** the LS2208 is in OPOS mode (silent until our
+app drives it), so it can't type into Excel directly. Run `scanersito wedge`
+— it opens the scanner and types each scan + Enter into the focused window.
+Keeps one scanner mode for everything.
+
 ## Raspberry Pi as the server
 
 The CLI + server build on Linux (`platform/linux/build.sh` — see its header

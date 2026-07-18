@@ -15,8 +15,9 @@ target_link_libraries(scanersito_net PUBLIC scanersito_core)
 if(WIN32)
     # winsock, required by httplib on Windows.
     target_link_libraries(scanersito_net PRIVATE ws2_32)
-elseif(UNIX)
-    # httplib runs its request handlers on a thread pool.
+elseif(UNIX AND NOT ANDROID)
+    # httplib runs its handlers on a thread pool; desktop Linux needs pthread.
+    # Android's bionic bundles it (and doesn't find_package(Threads)).
     target_link_libraries(scanersito_net PUBLIC Threads::Threads)
 endif()
 if(MSVC)

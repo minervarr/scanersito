@@ -27,6 +27,8 @@ struct Product {
     std::optional<Money> current_price;          // cache of latest price_history row
     int64_t              stock_cached = 0;       // cache of sum(stock_movements.delta)
     std::string          created_at;
+    std::string          barcode;                // first attached barcode ("" = none);
+                                                 // read-only join, for exports/lists
 };
 
 struct ProductBarcode {

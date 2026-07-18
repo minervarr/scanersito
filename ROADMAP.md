@@ -135,6 +135,18 @@ live under `framework/`; engine has no input system (host owns event loop).
 - [x] Fonts: NewCM Sans + MSDF atlas shared by BOTH renderers (single bake,
       two uploads); engine widgets used directly — no framework/ layer needed
 
+## Spreadsheet catalog editing ✅ (2026-07)
+
+- [x] `core/csv_catalog` — export/import (`;`-sep, comma decimals, UTF-8 BOM),
+      quoted-field lexer; import flows through Backend (local OR remote),
+      stock only via `ingreso` deltas, cost carried to the ledger; per-row
+      error collection; round-trip is a no-op (8 tests)
+- [x] `Product.barcode` — read-only join in the repo, added to protocol JSON
+- [x] CLI: `export [file]`, `import [file]` (summary + skipped-row errors +
+      double-import warning), `wedge` (scanner → keystrokes via SendInput)
+- [ ] GUI buttons for export/import (today: CLI only) — maybe unnecessary
+- [ ] Optional: import writes stock back / clears ingreso to prevent double-apply
+
 ### Later GUI polish
 
 - [ ] GUI registration/intake form (today: sale point only, by design)

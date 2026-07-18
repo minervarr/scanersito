@@ -58,9 +58,14 @@ void print_usage()
         "  product [add|list|find <text>]\n"
         "  price set <barcode> <price>\n"
         "  stock [--negative]\n"
-        "  report today\n"
+        "  report [today|YYYY-MM-DD]\n"
         "  listen                   raw scanner monitor\n"
         "  parse <code>             offline EAN/UPC parse\n"
+        "\n"
+        "Spreadsheet (LibreOffice / Excel):\n"
+        "  export [file.csv]        write the catalog to a CSV to edit\n"
+        "  import [file.csv]        apply an edited CSV (prices, new rows, 'ingreso')\n"
+        "  wedge                    type scans into the focused app (for a spreadsheet)\n"
         "\n"
         "Client-server:\n"
         "  serve [--port <n>]       run the LAN server on this PC (default 7350)\n"
@@ -210,6 +215,8 @@ int main(int argc, char** argv)
     }
     if (command == "listen")
         return cmd_listen(pid);
+    if (command == "wedge")
+        return cli::cmd_wedge(pid); // scanner -> keystrokes into the focused app
 
     try {
         auto conn = core::db::open_sqlite(db_path);
@@ -326,6 +333,8 @@ int main(int argc, char** argv)
         if (command == "price")   return cli::cmd_price(app, args);
         if (command == "stock")   return cli::cmd_stock(app, args);
         if (command == "report")  return cli::cmd_report(app, args);
+        if (command == "export")  return cli::cmd_export(app, args);
+        if (command == "import")  return cli::cmd_import(app, args);
     } catch (const std::exception& e) {
         std::fprintf(stderr, "[x] %s\n", e.what());
         return 1;

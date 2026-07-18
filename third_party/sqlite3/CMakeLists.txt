@@ -8,6 +8,8 @@ target_compile_definitions(sqlite3 PRIVATE
     SQLITE_ENABLE_FTS5           # product name search later
     SQLITE_THREADSAFE=1
 )
-if(UNIX)
+if(UNIX AND NOT ANDROID)
+    # Desktop Linux (Pi). Android's bionic libc bundles pthread/dl — no
+    # separate targets, and its CMake entry doesn't find_package(Threads).
     target_link_libraries(sqlite3 PRIVATE Threads::Threads ${CMAKE_DL_LIBS})
 endif()

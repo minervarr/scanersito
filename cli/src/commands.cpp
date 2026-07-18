@@ -1,12 +1,15 @@
 #include "commands.hpp"
 
 #include "input.hpp"
+#include "os/console.hpp" // send_keystrokes (wedge)
 
 #include "core/cart.hpp"
+#include "core/csv_catalog.hpp"
 #include "core/money.hpp"
 
 #include <cctype>
 #include <cstdio>
+#include <fstream>
 #include <memory>
 #include <sstream>
 #include <vector>
@@ -495,6 +498,82 @@ int cmd_stock(App& app, const std::vector<std::string>& args)
                         "'scanersito stock --negative'\n", negative.size());
     }
     return 0;
+}
+
+// ---- spreadsheet bridge (LibreOffice / Excel) ------------------------------
+
+int cmd_export(App& app, const std::vector<std::string>& args)
+{
+    std::string path = args.empty() ? "catalogo.csv" : args[0];
+    std::ofstream out(path, std::ios::binary);
+    if (!out) {
+        std::printf("[x] No se pudo escribir %s\n", path.c_str());
+        return 1;
+    }
+    out << core::csv::export_catalog(app.backend);
+    std::printf("Catalogo exportado a %s\n"
+                "Abrelo en LibreOffice o Excel, edita precios / agrega filas / "
+                "llena la columna 'ingreso' con lo que llego, y luego:\n"
+                "  scanersito import %s\n",
+                path.c_str(), path.c_str());
+    return 0;
+}
+
+int cmd_import(App& app, const std::vector<std::string>& args)
+{
+    std::string path = args.empty() ? "catalogo.csv" : args[0];
+    std::ifstream in(path, std::ios::binary);
+    if (!in) {
+        std::printf("[x] No se pudo leer %s\n", path.c_str());
+        return 1;
+    }
+    std::stringstream ss;
+    ss << in.rdbuf();
+
+    auto report = core::csv::import_catalog(app.backend, ss.str());
+    std::printf("Importado: %d nuevo(s), %d actualizado(s), %d precio(s), "
+                "%d ingreso(s).\n",
+                report.registered, report.updated, report.priced, report.intakes);
+    for (const std::string& e : report.errors)
+        std::printf("  [!] %s\n", e.c_str());
+    if (!report.errors.empty())
+        std::printf("%zu fila(s) con error fueron ignoradas; el resto se "
+                    "aplico.\n", report.errors.size());
+    if (report.intakes > 0)
+        std::printf("\n[!] La columna 'ingreso' YA sumo al stock. NO importes\n"
+                    "    este mismo archivo otra vez (sumaria de nuevo). Para\n"
+                    "    la proxima entrega, exporta un archivo nuevo.\n");
+    return 0;
+}
+
+// Keyboard-wedge bridge: scanner -> keystrokes into the focused window.
+int cmd_wedge(uint16_t pid)
+{
+    std::printf("=== MODO TECLADO (para hojas de calculo) ===\n"
+                "Abre LibreOffice/Excel y haz clic en una celda. Cada escaneo se\n"
+                "escribe ahi y salta a la siguiente fila. Ctrl+C para salir.\n\n");
+
+    scanner::UsbScanner dev(/*verbose=*/false);
+    std::string         error;
+    if (!dev.open(pid, error)) {
+        std::fprintf(stderr, "[x] %s\n", error.c_str());
+        return 1;
+    }
+    std::printf("[*] Escaner conectado. Escanea productos...\n");
+
+    while (true) {
+        std::string code;
+        auto st = dev.read_barcode(code, 5000, error);
+        if (st == scanner::ReadStatus::Ok && !code.empty()) {
+            std::printf("  %s\n", code.c_str());
+            if (!send_keystrokes(code + "\n"))
+                std::fprintf(stderr, "[!] No se pudo enviar el texto "
+                                     "(solo Windows).\n");
+        } else if (st == scanner::ReadStatus::Error) {
+            std::fprintf(stderr, "\n[x] %s Saliendo.\n", error.c_str());
+            return 1;
+        }
+    }
 }
 
 int cmd_report(App& app, const std::vector<std::string>& args)

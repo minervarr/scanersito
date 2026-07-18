@@ -10,6 +10,7 @@ add_executable(scanersito_tests
     cart_test.cpp
     services_test.cpp
     backend_test.cpp
+    csv_catalog_test.cpp
     protocol_test.cpp
     remote_backend_test.cpp
     sale_controller_test.cpp
