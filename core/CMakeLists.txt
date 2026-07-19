@@ -10,6 +10,7 @@ add_library(scanersito_core STATIC
     src/repos/product_repository.cpp
     src/repos/sale_repository.cpp
     src/repos/stock_repository.cpp
+    src/repos/taxonomy_repository.cpp
     src/services/catalog_service.cpp
     src/services/inventory_service.cpp
     src/services/sales_service.cpp

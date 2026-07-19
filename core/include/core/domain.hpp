@@ -15,12 +15,44 @@
 
 namespace core {
 
+// Catalog grouping layer above products (v4). The sellable unit stays
+// one-per-barcode; these organize it. Names are unique case-insensitively so
+// "Pepsi" and "pepsi" never split. Clients pass NAMES; services resolve to
+// ids (find_or_create) — nobody outside core handles a taxonomy id.
+struct Brand {
+    int64_t     id = 0;
+    std::string uuid;
+    std::string name;
+    std::string manufacturer; // optional "who makes it" (PepsiCo)
+    std::string created_at;
+};
+
+struct Category {
+    int64_t     id = 0;
+    std::string uuid;
+    std::string name;
+    std::string created_at;
+};
+
+// Who supplies goods, for reordering ("who sells me this, at what cost").
+struct Supplier {
+    int64_t     id = 0;
+    std::string uuid;
+    std::string name;
+    std::string phone;
+    std::string note;
+    std::string created_at;
+};
+
 // A sellable item. Identity is the internal id — barcodes are attached
 // separately (0..n per product) so barcode-less goods fit the same model.
 struct Product {
     int64_t              id = 0;
     std::string          name;
-    std::string          brand;                  // optional, may be empty
+    std::string          brand;                  // name cache (source: brand_id)
+    std::string          category;               // name cache (source: category_id)
+    int64_t              brand_id = 0;            // 0 = none
+    int64_t              category_id = 0;         // 0 = none
     double               size_value = 0;         // 350, 1, 0.5 ... (0 = unspecified)
     std::string          size_unit;              // "ml", "L", "g", "un" ...
     bool                 is_active = true;
@@ -97,6 +129,7 @@ struct StockMovement {
     Type                   type = Type::Adjustment;
     std::optional<int64_t> sale_id;   // set when type == Sale
     std::optional<int64_t> device_id;
+    std::optional<int64_t> supplier_id; // who supplied an intake (v4)
     std::optional<Money>   unit_cost; // what WE paid per unit (intake); v3
     std::string            note;
     std::string            created_at;

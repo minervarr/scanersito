@@ -8,6 +8,7 @@
 #include "core/repos/product_repository.hpp"
 #include "core/repos/sale_repository.hpp"
 #include "core/repos/stock_repository.hpp"
+#include "core/repos/taxonomy_repository.hpp"
 
 using namespace core;
 
@@ -126,6 +127,71 @@ TEST(product_set_active_hides_from_listings_not_lookup)
     auto p = repo.find_by_barcode("99999999"); // still resolvable...
     CHECK(p.has_value());
     CHECK(!p->is_active); // ...but flagged, so clients can refuse the sale
+}
+
+// ---- taxonomy (brands / categories / suppliers) -----------------------------
+
+TEST(brand_find_or_create_is_case_insensitive_and_idempotent)
+{
+    auto conn = make_db();
+    BrandRepository brands(*conn);
+
+    int64_t a = brands.find_or_create("Zumo Local");
+    int64_t b = brands.find_or_create("  zumo local  "); // spaces + case
+    CHECK_EQ(a, b);
+    int64_t c = brands.find_or_create("Otra Marca");
+    CHECK(c != a);
+
+    auto brand = brands.find_by_id(a);
+    CHECK(brand.has_value());
+    CHECK_EQ(brand->name, std::string("Zumo Local")); // first spelling kept
+}
+
+TEST(brand_list_includes_seeds)
+{
+    auto conn = make_db();
+    BrandRepository brands(*conn);
+    CHECK(brands.list().size() >= static_cast<size_t>(20)); // migration seeds
+}
+
+TEST(category_find_or_create)
+{
+    auto conn = make_db();
+    CategoryRepository cats(*conn);
+    int64_t id = cats.find_or_create("Mascotas");
+    CHECK_EQ(cats.find_or_create("MASCOTAS"), id);
+    CHECK(cats.find_by_id(id)->name == std::string("Mascotas"));
+}
+
+TEST(supplier_find_or_create_keeps_phone)
+{
+    auto conn = make_db();
+    SupplierRepository sup(*conn);
+    int64_t id = sup.find_or_create("Distribuidora Sur", "999888777");
+    CHECK_EQ(sup.find_or_create("distribuidora sur"), id); // dedup NOCASE
+    auto s = sup.find_by_id(id);
+    CHECK(s.has_value());
+    CHECK_EQ(s->phone, std::string("999888777"));
+    CHECK(!sup.list().empty());
+}
+
+TEST(product_create_and_read_carries_brand_and_category)
+{
+    auto conn = make_db();
+    BrandRepository    brands(*conn);
+    CategoryRepository cats(*conn);
+    ProductRepository  repo(*conn);
+
+    int64_t bid = brands.find_or_create("Pepsi");
+    int64_t cid = cats.find_or_create("Gaseosas");
+    int64_t pid = repo.create("Pepsi Cola", "Pepsi", 500, "ml", bid, cid,
+                              "Gaseosas");
+
+    auto p = repo.find_by_id(pid);
+    CHECK_EQ(p->brand_id, bid);
+    CHECK_EQ(p->category_id, cid);
+    CHECK_EQ(p->brand, std::string("Pepsi"));
+    CHECK_EQ(p->category, std::string("Gaseosas"));
 }
 
 // ---- config -----------------------------------------------------------------
