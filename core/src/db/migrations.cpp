@@ -161,10 +161,119 @@ constexpr const char* V3_SCHEMA = R"SQL(
 ALTER TABLE stock_movements ADD COLUMN unit_cost_minor INTEGER;
 )SQL";
 
+// v4 — catalog hierarchy (brands, categories) + suppliers. The scanned unit
+// stays one-per-barcode; brand/category are a grouping layer ABOVE products.
+// products.brand_id/category_id are the source of truth; products.brand and
+// the new products.category are name CACHES (same idiom as stock_cached),
+// kept in sync by the repositories so scans read without joins. Name uniqueness
+// is case-insensitive so "Pepsi" and "pepsi" never split into two brands.
+constexpr const char* V4_SCHEMA = R"SQL(
+CREATE TABLE brands (
+    id           INTEGER PRIMARY KEY,
+    uuid         TEXT,
+    name         TEXT NOT NULL,
+    manufacturer TEXT NOT NULL DEFAULT '',
+    created_at   TEXT NOT NULL
+);
+CREATE UNIQUE INDEX idx_brands_uuid ON brands(uuid);
+CREATE UNIQUE INDEX idx_brands_name ON brands(name COLLATE NOCASE);
+
+CREATE TABLE categories (
+    id         INTEGER PRIMARY KEY,
+    uuid       TEXT,
+    name       TEXT NOT NULL,
+    created_at TEXT NOT NULL
+);
+CREATE UNIQUE INDEX idx_categories_uuid ON categories(uuid);
+CREATE UNIQUE INDEX idx_categories_name ON categories(name COLLATE NOCASE);
+
+CREATE TABLE suppliers (
+    id         INTEGER PRIMARY KEY,
+    uuid       TEXT,
+    name       TEXT NOT NULL,
+    phone      TEXT NOT NULL DEFAULT '',
+    note       TEXT NOT NULL DEFAULT '',
+    created_at TEXT NOT NULL
+);
+CREATE UNIQUE INDEX idx_suppliers_uuid ON suppliers(uuid);
+CREATE UNIQUE INDEX idx_suppliers_name ON suppliers(name COLLATE NOCASE);
+
+ALTER TABLE products ADD COLUMN brand_id    INTEGER REFERENCES brands(id);
+ALTER TABLE products ADD COLUMN category_id INTEGER REFERENCES categories(id);
+ALTER TABLE products ADD COLUMN category    TEXT NOT NULL DEFAULT '';
+CREATE INDEX idx_products_brand    ON products(brand_id);
+CREATE INDEX idx_products_category ON products(category_id);
+
+ALTER TABLE stock_movements ADD COLUMN supplier_id INTEGER REFERENCES suppliers(id);
+)SQL";
+
+// Resolve `name` to a taxonomy row id, creating it if absent — the migration's
+// own copy of find-or-create (repos must not be depended on from a shipped
+// migration). Case-insensitive: matches the NOCASE unique index.
+int64_t migration_find_or_create(Connection& conn, const char* table,
+                                 const std::string& name)
+{
+    auto sel = conn.prepare(std::string("SELECT id FROM ") + table +
+                            " WHERE name = ? COLLATE NOCASE");
+    sel->bind_text(1, name);
+    if (sel->step())
+        return sel->column_int(0);
+
+    auto ins = conn.prepare(std::string("INSERT INTO ") + table +
+                            " (name, uuid, created_at) VALUES (?, ?, ?)");
+    ins->bind_text(1, name);
+    ins->bind_text(2, uuid4());
+    ins->bind_text(3, iso8601_now_utc());
+    ins->step();
+    return conn.last_insert_id();
+}
+
+void v4_backfill_and_seed(Connection& conn)
+{
+    // 1) Backfill: every distinct legacy brand text becomes a brand row, and
+    //    each product points at it. The brand text column stays as the cache.
+    auto brands = conn.prepare(
+        "SELECT DISTINCT brand FROM products WHERE brand <> ''");
+    std::vector<std::string> names;
+    while (brands->step())
+        names.push_back(brands->column_text(0));
+    for (const std::string& b : names) {
+        int64_t id = migration_find_or_create(conn, "brands", b);
+        auto upd = conn.prepare(
+            "UPDATE products SET brand_id = ? WHERE brand = ? COLLATE NOCASE");
+        upd->bind_int(1, id);
+        upd->bind_text(2, b);
+        upd->step();
+    }
+
+    // 2) Seed a starter set so autocomplete is useful on day one (the seller
+    //    edits/extends freely). ASCII to match the codebase's accent-free
+    //    convention; find-or-create so it never duplicates a backfilled brand.
+    const char* seed_brands[] = {
+        "Coca-Cola", "Inca Kola", "Pepsi", "Gloria", "Laive", "Nestle",
+        "Alicorp", "Backus", "Cristal", "Pilsen", "Cusquena", "San Fernando",
+        "Field", "Costa", "Nacional", "Winter's", "Ambrosoli", "Arcor",
+        "Bimbo", "Molitalia", "Don Vittorio", "San Luis", "Cielo", "Sporade",
+        "Frugos", "Pulp", "Sublime", "Casino", "Lay's", "Doritos", "Chizitos",
+        "Dove", "Palmolive", "Colgate", "Sapolio", "Bolivar", "Ariel", "Nova",
+    };
+    for (const char* b : seed_brands)
+        migration_find_or_create(conn, "brands", b);
+
+    const char* seed_categories[] = {
+        "Bebidas", "Gaseosas", "Aguas", "Snacks", "Galletas", "Golosinas",
+        "Lacteos", "Abarrotes", "Limpieza", "Cuidado personal", "Panaderia",
+        "Otros",
+    };
+    for (const char* c : seed_categories)
+        migration_find_or_create(conn, "categories", c);
+}
+
 constexpr Migration MIGRATIONS[] = {
     { 1, V1_SCHEMA, nullptr },
     { 2, V2_SCHEMA, &v2_backfill_uuids },
     { 3, V3_SCHEMA, nullptr },
+    { 4, V4_SCHEMA, &v4_backfill_and_seed },
 };
 
 } // namespace

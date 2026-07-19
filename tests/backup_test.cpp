@@ -44,7 +44,7 @@ TEST(backup_now_creates_a_valid_snapshot)
     CHECK(fs::exists(path));
 
     auto copy = core::db::open_sqlite(path);
-    CHECK_EQ(core::db::schema_version(*copy), 3);
+    CHECK_EQ(core::db::schema_version(*copy), 4);
     auto stmt = copy->prepare("SELECT COUNT(*) FROM products");
     stmt->step();
     CHECK_EQ(stmt->column_int(0), 1); // the data made it into the snapshot
