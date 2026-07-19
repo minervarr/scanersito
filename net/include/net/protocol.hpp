@@ -37,6 +37,7 @@ inline json product_to_json(const core::Product& p)
         { "stock_cached", p.stock_cached },
         { "created_at", p.created_at },
         { "barcode", p.barcode },
+        { "category", p.category },
     };
 }
 
@@ -52,11 +53,73 @@ inline core::Product product_from_json(const json& j)
     p.stock_cached = j.value("stock_cached", static_cast<int64_t>(0));
     p.created_at   = j.value("created_at", "");
     p.barcode      = j.value("barcode", "");
+    p.category     = j.value("category", "");
     if (j.contains("current_price_minor") && !j["current_price_minor"].is_null())
         p.current_price = core::Money::from_minor(
             j["current_price_minor"].get<int64_t>(),
             j.value("currency", core::Money::DEFAULT_CURRENCY));
     return p;
+}
+
+// ---- taxonomy (brands / categories / suppliers) — autocomplete --------------
+
+inline json brands_to_json(const std::vector<core::Brand>& brands)
+{
+    json out = json::array();
+    for (const auto& b : brands)
+        out.push_back(json{ { "name", b.name }, { "manufacturer", b.manufacturer } });
+    return out;
+}
+
+inline std::vector<core::Brand> brands_from_json(const json& j)
+{
+    std::vector<core::Brand> out;
+    for (const json& e : j) {
+        core::Brand b;
+        b.name         = e.at("name").get<std::string>();
+        b.manufacturer = e.value("manufacturer", "");
+        out.push_back(std::move(b));
+    }
+    return out;
+}
+
+inline json categories_to_json(const std::vector<core::Category>& cats)
+{
+    json out = json::array();
+    for (const auto& c : cats)
+        out.push_back(json{ { "name", c.name } });
+    return out;
+}
+
+inline std::vector<core::Category> categories_from_json(const json& j)
+{
+    std::vector<core::Category> out;
+    for (const json& e : j) {
+        core::Category c;
+        c.name = e.at("name").get<std::string>();
+        out.push_back(std::move(c));
+    }
+    return out;
+}
+
+inline json suppliers_to_json(const std::vector<core::Supplier>& sups)
+{
+    json out = json::array();
+    for (const auto& s : sups)
+        out.push_back(json{ { "name", s.name }, { "phone", s.phone } });
+    return out;
+}
+
+inline std::vector<core::Supplier> suppliers_from_json(const json& j)
+{
+    std::vector<core::Supplier> out;
+    for (const json& e : j) {
+        core::Supplier s;
+        s.name  = e.at("name").get<std::string>();
+        s.phone = e.value("phone", "");
+        out.push_back(std::move(s));
+    }
+    return out;
 }
 
 // ---- sale request / receipt -------------------------------------------------

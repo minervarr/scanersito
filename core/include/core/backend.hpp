@@ -63,9 +63,11 @@ public:
 
     virtual std::optional<Product> lookup_product(const std::string& barcode) = 0;
 
-    // Empty barcode = loose goods. Returns the new product's id.
+    // Empty barcode = loose goods. brand/category are NAMES (resolved to rows
+    // server-side); empty = none. Returns the new product's id.
     virtual int64_t register_product(const std::string& name,
                                      const std::string& brand,
+                                     const std::string& category,
                                      double size_value,
                                      const std::string& size_unit,
                                      const std::string& barcode,
@@ -77,19 +79,27 @@ public:
     // Catalog corrections; receipts keep their snapshots. false = unknown barcode.
     virtual bool update_product(const std::string& barcode,
                                 const std::string& name,
-                                const std::string& brand, double size_value,
+                                const std::string& brand,
+                                const std::string& category, double size_value,
                                 const std::string& size_unit) = 0;
 
     // Discontinue: hidden from search/stock, refused at the sale (clients
     // check is_active). false = unknown barcode.
     virtual bool retire_product(const std::string& barcode) = 0;
 
-    // Goods received. `cost` = purchase price per unit when known (v3).
-    // Returns the refreshed product, nullopt if the barcode is unknown.
+    // Goods received. `cost` = purchase price per unit when known (v3);
+    // `supplier` = who delivered it, a name (v4). Returns the refreshed
+    // product, nullopt if the barcode is unknown.
     virtual std::optional<Product> intake(const std::string& barcode,
                                           int64_t quantity,
                                           const std::string& note,
-                                          std::optional<Money> cost = std::nullopt) = 0;
+                                          std::optional<Money> cost = std::nullopt,
+                                          const std::string& supplier = "") = 0;
+
+    // Autocomplete sources (v4) — the distinct names already in the catalog.
+    virtual std::vector<Brand>    list_brands() = 0;
+    virtual std::vector<Category> list_categories() = 0;
+    virtual std::vector<Supplier> list_suppliers() = 0;
 
     // Manual stock correction (recount, breakage): delta may be negative.
     // Returns the refreshed product, nullopt if the barcode is unknown.

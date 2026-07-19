@@ -135,7 +135,8 @@ bool parse_uint(const std::string& s, int64_t& out)
 }
 
 constexpr const char* kHeader =
-    "codigo;nombre;marca;tamano;unidad;precio;stock;ingreso;costo_unit";
+    "codigo;nombre;marca;categoria;tamano;unidad;precio;stock;ingreso;"
+    "costo_unit;proveedor";
 
 } // namespace
 
@@ -150,12 +151,14 @@ std::string export_catalog(Backend& backend)
         out += quote(p.barcode);                 out += ';';
         out += quote(p.name);                    out += ';';
         out += quote(p.brand);                   out += ';';
+        out += quote(p.category);                out += ';';
         out += quote(format_size(p.size_value)); out += ';';
         out += quote(p.size_unit);               out += ';';
         out += (p.current_price ? price_plain(*p.current_price) : ""); out += ';';
         out += std::to_string(p.stock_cached);   out += ';';
         out += ';';  // ingreso — blank, filled from the delivery receipt
-        out += '\n'; // costo_unit — blank
+        out += ';';  // costo_unit — blank
+        out += '\n'; // proveedor — blank
     }
     return out;
 }
@@ -194,14 +197,16 @@ ImportReport import_catalog(Backend& backend, const std::string& csv_text)
         if (all_empty)
             continue;
 
-        std::string barcode = field(0);
-        std::string name    = field(1);
-        std::string brand   = field(2);
-        std::string unit    = field(4);
-        std::string priceS  = field(5);
-        // field(6) = stock — READ-ONLY, ignored on import.
-        std::string ingresoS = field(7);
-        std::string costoS   = field(8);
+        std::string barcode  = field(0);
+        std::string name     = field(1);
+        std::string brand    = field(2);
+        std::string category = field(3);
+        std::string unit     = field(5);
+        std::string priceS   = field(6);
+        // field(7) = stock — READ-ONLY, ignored on import.
+        std::string ingresoS = field(8);
+        std::string costoS   = field(9);
+        std::string supplier = field(10);
 
         if (barcode.empty()) { err("falta el codigo de barras"); continue; }
 
@@ -220,22 +225,25 @@ ImportReport import_catalog(Backend& backend, const std::string& csv_text)
             costo = Money::parse(costoS);
             if (!costo) { err("costo invalido: " + costoS); continue; }
         }
-        double size = parse_size(field(3));
+        double size = parse_size(field(4));
 
         try {
             auto existing = backend.lookup_product(barcode);
             if (!existing) {
                 if (name.empty()) { err("producto nuevo sin nombre"); continue; }
-                backend.register_product(name, brand, size, unit, barcode, price);
+                backend.register_product(name, brand, category, size, unit,
+                                         barcode, price);
                 report.registered++;
             } else {
                 std::string new_name = name.empty() ? existing->name : name;
                 bool changed = new_name != existing->name ||
                                brand != existing->brand ||
+                               category != existing->category ||
                                unit != existing->size_unit ||
                                std::abs(size - existing->size_value) > 1e-9;
                 if (changed) {
-                    backend.update_product(barcode, new_name, brand, size, unit);
+                    backend.update_product(barcode, new_name, brand, category,
+                                           size, unit);
                     report.updated++;
                 }
                 if (price) {
@@ -249,7 +257,7 @@ ImportReport import_catalog(Backend& backend, const std::string& csv_text)
             }
 
             if (ingreso > 0) {
-                backend.intake(barcode, ingreso, "csv", costo);
+                backend.intake(barcode, ingreso, "csv", costo, supplier);
                 report.intakes++;
             }
         } catch (const std::exception& e) {

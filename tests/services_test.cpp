@@ -23,7 +23,7 @@ static std::unique_ptr<db::Connection> make_db()
 static int64_t seed_coke(db::Connection& conn)
 {
     CatalogService catalog(conn);
-    return catalog.register_product("Coca-Cola", "Coca-Cola", 350, "ml",
+    return catalog.register_product("Coca-Cola", "Coca-Cola", "", 350, "ml",
                                     "7750049013952", Money::from_minor(350));
 }
 
@@ -115,7 +115,7 @@ TEST(sales_add_unpriced_product_is_reported)
 {
     auto conn = make_db();
     CatalogService catalog(*conn);
-    catalog.register_product("Misterio", "", 0, "", "11111111", std::nullopt);
+    catalog.register_product("Misterio", "", "", 0, "", "11111111", std::nullopt);
 
     SalesService sales(*conn);
     int64_t sale = sales.start(std::nullopt);
@@ -287,7 +287,7 @@ TEST(sales_item_can_be_removed_and_requantified)
 {
     auto conn = make_db();
     seed_coke(*conn);
-    CatalogService(*conn).register_product("Pan", "", 0, "", "22222222",
+    CatalogService(*conn).register_product("Pan", "", "", 0, "", "22222222",
                                            Money::from_minor(50));
 
     SalesService sales(*conn);

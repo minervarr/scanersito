@@ -32,7 +32,7 @@ TEST(backend_register_and_lookup_product)
     auto conn = make_db();
     LocalBackend backend(*conn, std::nullopt);
 
-    backend.register_product("Coca-Cola", "Coca-Cola", 350, "ml",
+    backend.register_product("Coca-Cola", "Coca-Cola", "", 350, "ml",
                              "7750049013952", Money::from_minor(350));
 
     auto p = backend.lookup_product("7750049013952");
@@ -46,7 +46,7 @@ TEST(backend_set_price)
 {
     auto conn = make_db();
     LocalBackend backend(*conn, std::nullopt);
-    backend.register_product("Pan", "", 0, "", "22222222", std::nullopt);
+    backend.register_product("Pan", "", "", 0, "", "22222222", std::nullopt);
 
     CHECK(backend.set_price("22222222", Money::from_minor(50)));
     CHECK(!backend.set_price("0000000000000", Money::from_minor(50)));
@@ -57,7 +57,7 @@ TEST(backend_intake_and_stock_report)
 {
     auto conn = make_db();
     LocalBackend backend(*conn, std::nullopt);
-    backend.register_product("Coca-Cola", "", 350, "ml", "7750049013952",
+    backend.register_product("Coca-Cola", "", "", 350, "ml", "7750049013952",
                              Money::from_minor(350));
 
     auto p = backend.intake("7750049013952", 12, "delivery");
@@ -73,7 +73,7 @@ TEST(backend_intake_persists_cost)
 {
     auto conn = make_db();
     LocalBackend backend(*conn, std::nullopt);
-    backend.register_product("Coca-Cola", "", 350, "ml", "7750049013952",
+    backend.register_product("Coca-Cola", "", "", 350, "ml", "7750049013952",
                              Money::from_minor(500));
 
     backend.intake("7750049013952", 6, "lote 4", Money::from_minor(310));
@@ -88,7 +88,7 @@ TEST(backend_adjust_corrects_stock)
 {
     auto conn = make_db();
     LocalBackend backend(*conn, std::nullopt);
-    backend.register_product("Pan", "", 0, "", "22222222", Money::from_minor(50));
+    backend.register_product("Pan", "", "", 0, "", "22222222", Money::from_minor(50));
     backend.intake("22222222", 10, "");
 
     auto p = backend.adjust("22222222", -3, "recuento");
@@ -107,7 +107,7 @@ TEST(backend_record_sale_full_flow)
 {
     auto conn = make_db();
     LocalBackend backend(*conn, std::nullopt);
-    backend.register_product("Coca-Cola", "", 350, "ml", "7750049013952",
+    backend.register_product("Coca-Cola", "", "", 350, "ml", "7750049013952",
                              Money::from_minor(350));
     backend.intake("7750049013952", 5, "");
 
@@ -141,7 +141,7 @@ TEST(backend_update_product_keeps_old_receipts)
 {
     auto conn = make_db();
     LocalBackend backend(*conn, std::nullopt);
-    backend.register_product("Coca Cola", "", 0, "", "7750049013952",
+    backend.register_product("Coca Cola", "", "", 0, "", "7750049013952",
                              Money::from_minor(350));
 
     SaleRequest req;
@@ -156,7 +156,7 @@ TEST(backend_update_product_keeps_old_receipts)
 
     CHECK(backend.update_product("7750049013952", "Coca-Cola 350ml",
                                  "Coca-Cola", 350, "ml"));
-    CHECK(!backend.update_product("000000", "X", "", 0, ""));
+    CHECK(!backend.update_product("000000", "X", "", "", 0, ""));
     CHECK_EQ(backend.lookup_product("7750049013952")->name,
              std::string("Coca-Cola 350ml"));
 
@@ -170,7 +170,7 @@ TEST(backend_retire_product)
 {
     auto conn = make_db();
     LocalBackend backend(*conn, std::nullopt);
-    backend.register_product("Viejo", "", 0, "", "88888888",
+    backend.register_product("Viejo", "", "", 0, "", "88888888",
                              Money::from_minor(100));
 
     CHECK(backend.retire_product("88888888"));
@@ -187,9 +187,9 @@ TEST(backend_search_products)
 {
     auto conn = make_db();
     LocalBackend backend(*conn, std::nullopt);
-    backend.register_product("Coca-Cola", "", 350, "ml", "7750049013952",
+    backend.register_product("Coca-Cola", "", "", 350, "ml", "7750049013952",
                              Money::from_minor(350));
-    backend.register_product("Galleta Soda", "Field", 140, "g", "33333333",
+    backend.register_product("Galleta Soda", "Field", "", 140, "g", "33333333",
                              Money::from_minor(120));
 
     CHECK_EQ(backend.search_products("cola").size(), static_cast<size_t>(1));

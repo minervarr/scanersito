@@ -35,19 +35,24 @@ public:
     core::BackendInfo info() override;
     std::optional<core::Product> lookup_product(const std::string& barcode) override;
     int64_t register_product(const std::string& name, const std::string& brand,
-                             double size_value, const std::string& size_unit,
+                             const std::string& category, double size_value,
+                             const std::string& size_unit,
                              const std::string& barcode,
                              std::optional<core::Money> price) override;
     bool set_price(const std::string& barcode, const core::Money& price) override;
     bool update_product(const std::string& barcode, const std::string& name,
-                        const std::string& brand, double size_value,
-                        const std::string& size_unit) override;
+                        const std::string& brand, const std::string& category,
+                        double size_value, const std::string& size_unit) override;
     bool retire_product(const std::string& barcode) override;
     std::optional<core::Product> intake(const std::string& barcode,
                                         int64_t quantity,
                                         const std::string& note,
                                         std::optional<core::Money> cost
-                                            = std::nullopt) override;
+                                            = std::nullopt,
+                                        const std::string& supplier = "") override;
+    std::vector<core::Brand>    list_brands() override;
+    std::vector<core::Category> list_categories() override;
+    std::vector<core::Supplier> list_suppliers() override;
     std::optional<core::Product> adjust(const std::string& barcode,
                                         int64_t delta,
                                         const std::string& note) override;

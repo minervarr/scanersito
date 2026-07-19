@@ -6,11 +6,14 @@ std::optional<Product> InventoryService::intake(const std::string& barcode,
                                                 int64_t quantity,
                                                 std::optional<int64_t> device_id,
                                                 const std::string& note,
-                                                std::optional<Money> cost)
+                                                std::optional<Money> cost,
+                                                const std::string& supplier)
 {
     auto product = products_.find_by_barcode(barcode);
     if (!product)
         return std::nullopt;
+
+    db::Transaction tx(conn_);
 
     StockMovement m;
     m.product_id = product->id;
@@ -19,9 +22,10 @@ std::optional<Product> InventoryService::intake(const std::string& barcode,
     m.device_id  = device_id;
     m.unit_cost  = cost;
     m.note       = note;
-
-    db::Transaction tx(conn_);
+    if (!supplier.empty())
+        m.supplier_id = suppliers_.find_or_create(supplier);
     stock_.apply(m);
+
     tx.commit();
 
     return products_.find_by_id(product->id); // refreshed stock_cached

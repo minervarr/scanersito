@@ -23,17 +23,22 @@ public:
     BackendInfo info() override;
     std::optional<Product> lookup_product(const std::string& barcode) override;
     int64_t register_product(const std::string& name, const std::string& brand,
-                             double size_value, const std::string& size_unit,
+                             const std::string& category, double size_value,
+                             const std::string& size_unit,
                              const std::string& barcode,
                              std::optional<Money> price) override;
     bool set_price(const std::string& barcode, const Money& price) override;
     bool update_product(const std::string& barcode, const std::string& name,
-                        const std::string& brand, double size_value,
-                        const std::string& size_unit) override;
+                        const std::string& brand, const std::string& category,
+                        double size_value, const std::string& size_unit) override;
     bool retire_product(const std::string& barcode) override;
     std::optional<Product> intake(const std::string& barcode, int64_t quantity,
                                   const std::string& note,
-                                  std::optional<Money> cost = std::nullopt) override;
+                                  std::optional<Money> cost = std::nullopt,
+                                  const std::string& supplier = "") override;
+    std::vector<Brand>    list_brands() override;
+    std::vector<Category> list_categories() override;
+    std::vector<Supplier> list_suppliers() override;
     std::optional<Product> adjust(const std::string& barcode, int64_t delta,
                                   const std::string& note) override;
     SalesService::Receipt record_sale(const SaleRequest& request) override;

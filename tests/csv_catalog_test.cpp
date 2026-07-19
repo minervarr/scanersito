@@ -34,7 +34,7 @@ bool contains(const std::string& haystack, const char* needle)
 TEST(csv_export_has_header_and_rows)
 {
     Fixture f;
-    f.backend->register_product("Coca-Cola", "Coca-Cola", 350, "ml",
+    f.backend->register_product("Coca-Cola", "Coca-Cola", "", 350, "ml",
                                 "7750049013952", Money::from_minor(530));
     f.backend->intake("7750049013952", 7, "");
 
@@ -47,7 +47,7 @@ TEST(csv_export_has_header_and_rows)
 TEST(csv_export_quotes_fields_with_separators)
 {
     Fixture f;
-    f.backend->register_product("Galleta; surtida", "", 0, "", "11111111",
+    f.backend->register_product("Galleta; surtida", "", "", 0, "", "11111111",
                                 Money::from_minor(100));
     std::string out = csv::export_catalog(*f.backend);
     CHECK(contains(out, "\"Galleta; surtida\""));
@@ -81,7 +81,7 @@ TEST(csv_import_registers_new_product_with_price_and_intake)
 TEST(csv_import_updates_name_and_price_of_existing)
 {
     Fixture f;
-    f.backend->register_product("Coca Cola", "", 0, "", "7750049013952",
+    f.backend->register_product("Coca Cola", "", "", 0, "", "7750049013952",
                                 Money::from_minor(500));
 
     std::string sheet =
@@ -102,7 +102,7 @@ TEST(csv_import_updates_name_and_price_of_existing)
 TEST(csv_import_unchanged_row_is_a_noop)
 {
     Fixture f;
-    f.backend->register_product("Coca-Cola", "Coca-Cola", 350, "ml",
+    f.backend->register_product("Coca-Cola", "Coca-Cola", "", 350, "ml",
                                 "7750049013952", Money::from_minor(530));
 
     // Round-trip: export then import must change nothing.
@@ -155,7 +155,7 @@ TEST(csv_import_parses_quoted_fields)
 TEST(csv_import_stock_column_is_read_only)
 {
     Fixture f;
-    f.backend->register_product("Pan", "", 0, "", "22222222",
+    f.backend->register_product("Pan", "", "", 0, "", "22222222",
                                 Money::from_minor(50));
 
     std::string sheet =

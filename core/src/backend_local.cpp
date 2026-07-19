@@ -1,5 +1,6 @@
 #include "core/backend_local.hpp"
 
+#include "core/repos/taxonomy_repository.hpp"
 #include "core/version.hpp"
 
 #include <map>
@@ -22,13 +23,14 @@ std::optional<Product> LocalBackend::lookup_product(const std::string& barcode)
 
 int64_t LocalBackend::register_product(const std::string& name,
                                        const std::string& brand,
+                                       const std::string& category,
                                        double size_value,
                                        const std::string& size_unit,
                                        const std::string& barcode,
                                        std::optional<Money> price)
 {
-    return catalog_.register_product(name, brand, size_value, size_unit,
-                                     barcode, std::move(price));
+    return catalog_.register_product(name, brand, category, size_value,
+                                     size_unit, barcode, std::move(price));
 }
 
 bool LocalBackend::set_price(const std::string& barcode, const Money& price)
@@ -38,14 +40,12 @@ bool LocalBackend::set_price(const std::string& barcode, const Money& price)
 
 bool LocalBackend::update_product(const std::string& barcode,
                                   const std::string& name,
-                                  const std::string& brand, double size_value,
+                                  const std::string& brand,
+                                  const std::string& category, double size_value,
                                   const std::string& size_unit)
 {
-    auto product = products_.find_by_barcode(barcode);
-    if (!product)
-        return false;
-    products_.update_info(product->id, name, brand, size_value, size_unit);
-    return true;
+    return catalog_.update_by_barcode(barcode, name, brand, category,
+                                      size_value, size_unit);
 }
 
 bool LocalBackend::retire_product(const std::string& barcode)
@@ -60,10 +60,26 @@ bool LocalBackend::retire_product(const std::string& barcode)
 std::optional<Product> LocalBackend::intake(const std::string& barcode,
                                             int64_t quantity,
                                             const std::string& note,
-                                            std::optional<Money> cost)
+                                            std::optional<Money> cost,
+                                            const std::string& supplier)
 {
     return inventory_.intake(barcode, quantity, device_id_, note,
-                             std::move(cost));
+                             std::move(cost), supplier);
+}
+
+std::vector<Brand> LocalBackend::list_brands()
+{
+    return BrandRepository(conn_).list();
+}
+
+std::vector<Category> LocalBackend::list_categories()
+{
+    return CategoryRepository(conn_).list();
+}
+
+std::vector<Supplier> LocalBackend::list_suppliers()
+{
+    return SupplierRepository(conn_).list();
 }
 
 std::optional<Product> LocalBackend::adjust(const std::string& barcode,

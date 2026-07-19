@@ -289,7 +289,7 @@ int main(int argc, char** argv)
         std::string barcode = "999" + std::to_string(
             std::chrono::duration_cast<std::chrono::seconds>(
                 std::chrono::system_clock::now().time_since_epoch()).count());
-        backend->register_product("SELFTEST", "", 0, "", barcode,
+        backend->register_product("SELFTEST", "", "", 0, "", barcode,
                                   core::Money::from_minor(123));
         ctl.scan(barcode);
         ctl.pay("cash");

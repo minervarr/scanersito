@@ -488,7 +488,7 @@ void App::save_form()
         return;
     }
     try {
-        backend_->register_product(form_name_, "", 0, "", form_barcode_, price);
+        backend_->register_product(form_name_, "", "", 0, "", form_barcode_, price);
         log_intake("REG  " + form_name_ +
                    (price ? "  " + money(*price) : "  (sin precio)"));
         qty_product_name_ = form_name_;

@@ -79,6 +79,8 @@ bool register_product_flow(InputQueue& queue, core::Backend& backend,
     if (!name || name->empty()) { std::printf("    (aborted)\n"); return false; }
     auto brand = prompt(queue, "    Brand (optional): ");
     if (!brand) return false;
+    auto category = prompt(queue, "    Category (optional): ");
+    if (!category) return false;
     auto size = prompt(queue, "    Size value (e.g. 350, empty to skip): ");
     if (!size) return false;
     std::string unit;
@@ -99,7 +101,8 @@ bool register_product_flow(InputQueue& queue, core::Backend& backend,
     }
 
     double size_value = size->empty() ? 0 : std::strtod(size->c_str(), nullptr);
-    backend.register_product(*name, *brand, size_value, unit, barcode, price);
+    backend.register_product(*name, *brand, *category, size_value, unit, barcode,
+                             price);
     std::printf("    Registered '%s'.\n", name->c_str());
     return true;
 }
@@ -323,7 +326,11 @@ int cmd_intake(App& app)
                 std::printf("    [!] Invalid cost, stored as unknown\n");
         }
 
-        auto p = app.backend.intake(*line, qty, "", cost);
+        auto supplier = prompt(queue, "    Supplier (optional): ");
+        if (!supplier)
+            return 0;
+
+        auto p = app.backend.intake(*line, qty, "", cost, *supplier);
         std::printf("  + %s: stock now %lld\n\n", p->name.c_str(),
                     static_cast<long long>(p->stock_cached));
     }
@@ -352,7 +359,7 @@ int cmd_product(App& app, const std::vector<std::string>& args)
         if (!price_text) return 1;
         std::optional<Money> price =
             price_text->empty() ? std::nullopt : Money::parse(*price_text);
-        app.backend.register_product(*name, "", 0, "", "", price);
+        app.backend.register_product(*name, "", "", 0, "", "", price);
         std::printf("Registered '%s'.\n", name->c_str());
         return 0;
     }
@@ -372,6 +379,8 @@ int cmd_product(App& app, const std::vector<std::string>& args)
         if (!name) return 1;
         auto brand = prompt(queue, "Brand [" + p->brand + "]: ");
         if (!brand) return 1;
+        auto category = prompt(queue, "Category [" + p->category + "]: ");
+        if (!category) return 1;
         auto size = prompt(queue, "Size value [" + fmt_size(*p) + "]: ");
         if (!size) return 1;
         std::string unit = p->size_unit;
@@ -385,6 +394,7 @@ int cmd_product(App& app, const std::vector<std::string>& args)
         app.backend.update_product(args[1],
                                    name->empty() ? p->name : *name,
                                    brand->empty() ? p->brand : *brand,
+                                   category->empty() ? p->category : *category,
                                    size_value, unit);
         std::printf("Updated.\n");
         return 0;

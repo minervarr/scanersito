@@ -26,7 +26,7 @@ TEST(remote_backend_full_contract_over_http)
 
     CHECK_EQ(backend.info().currency, std::string("PEN"));
 
-    backend.register_product("Coca-Cola", "Coca-Cola", 350, "ml",
+    backend.register_product("Coca-Cola", "Coca-Cola", "", 350, "ml",
                              "7750049013952", Money::from_minor(350));
     auto p = backend.lookup_product("7750049013952");
     CHECK(p.has_value());
@@ -80,7 +80,7 @@ TEST(remote_backend_full_contract_over_http)
     // Edit + retire over the wire.
     CHECK(backend.update_product("7750049013952", "Coca-Cola 350ml",
                                  "Coca-Cola", 350, "ml"));
-    CHECK(!backend.update_product("000000", "X", "", 0, ""));
+    CHECK(!backend.update_product("000000", "X", "", "", 0, ""));
     CHECK_EQ(backend.lookup_product("7750049013952")->name,
              std::string("Coca-Cola 350ml"));
 
@@ -94,7 +94,7 @@ TEST(remote_backend_reports_bad_payment_as_error)
 {
     LiveServer s;
     net::RemoteBackend backend(s.url(), s.register_device());
-    backend.register_product("Pan", "", 0, "", "22222222", Money::from_minor(50));
+    backend.register_product("Pan", "", "", 0, "", "22222222", Money::from_minor(50));
 
     SaleRequest req;
     SalesService::RecordedItem item;

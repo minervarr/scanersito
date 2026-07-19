@@ -25,7 +25,7 @@ struct Fixture {
         conn    = db::open_sqlite(":memory:");
         db::migrate(*conn);
         backend = std::make_unique<LocalBackend>(*conn, std::nullopt);
-        backend->register_product("Coca-Cola", "", 350, "ml", "7750049013952",
+        backend->register_product("Coca-Cola", "", "", 350, "ml", "7750049013952",
                                   Money::from_minor(500));
         backend->intake("7750049013952", 10, "");
         ctl = std::make_unique<SaleController>(*backend);
@@ -74,7 +74,7 @@ TEST(controller_scan_retired_product_is_refused)
 TEST(controller_scan_unpriced_product_is_refused)
 {
     Fixture f;
-    f.backend->register_product("Misterio", "", 0, "", "11111111", std::nullopt);
+    f.backend->register_product("Misterio", "", "", 0, "", "11111111", std::nullopt);
     f.ctl->scan("11111111");
     CHECK(f.ctl->cart().empty());
     CHECK(contains(f.ctl->status(), "Sin precio"));
@@ -83,7 +83,7 @@ TEST(controller_scan_unpriced_product_is_refused)
 TEST(controller_stock_warning_still_sells)
 {
     Fixture f;
-    f.backend->register_product("Agotado", "", 0, "", "22222222",
+    f.backend->register_product("Agotado", "", "", 0, "", "22222222",
                                 Money::from_minor(100)); // stock 0
     f.ctl->scan("22222222");
     CHECK_EQ(f.ctl->cart().lines().size(), static_cast<size_t>(1)); // allowed
@@ -185,7 +185,7 @@ TEST(controller_revision_tracks_cart_mutations_only)
 TEST(controller_last_added_line_follows_the_scan)
 {
     Fixture f;
-    f.backend->register_product("Pan", "", 0, "", "22222222",
+    f.backend->register_product("Pan", "", "", 0, "", "22222222",
                                 Money::from_minor(50));
 
     f.ctl->scan("7750049013952");

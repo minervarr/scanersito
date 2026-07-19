@@ -151,6 +151,7 @@ struct ApiServer::Impl {
                      int64_t id = b.register_product(
                          body.at("name").get<std::string>(),
                          body.value("brand", ""),
+                         body.value("category", ""),
                          body.value("size_value", 0.0),
                          body.value("size_unit", ""),
                          body.value("barcode", ""),
@@ -165,6 +166,7 @@ struct ApiServer::Impl {
                          body.at("barcode").get<std::string>(),
                          body.at("name").get<std::string>(),
                          body.value("brand", ""),
+                         body.value("category", ""),
                          body.value("size_value", 0.0),
                          body.value("size_unit", ""));
                      if (!ok) { reply_error(res, 404, "unknown barcode"); return; }
@@ -198,10 +200,25 @@ struct ApiServer::Impl {
                              body["cost_minor"].get<int64_t>());
                      auto p = b.intake(body.at("barcode").get<std::string>(),
                                        body.at("quantity").get<int64_t>(),
-                                       body.value("note", ""), cost);
+                                       body.value("note", ""), cost,
+                                       body.value("supplier", ""));
                      if (!p) { reply_error(res, 404, "unknown barcode"); return; }
                      reply_json(res, product_to_json(*p));
                  }));
+
+        // Autocomplete sources.
+        svr.Get("/api/brands",
+                guarded([](core::LocalBackend& b, const Request&, Response& res) {
+                    reply_json(res, brands_to_json(b.list_brands()));
+                }));
+        svr.Get("/api/categories",
+                guarded([](core::LocalBackend& b, const Request&, Response& res) {
+                    reply_json(res, categories_to_json(b.list_categories()));
+                }));
+        svr.Get("/api/suppliers",
+                guarded([](core::LocalBackend& b, const Request&, Response& res) {
+                    reply_json(res, suppliers_to_json(b.list_suppliers()));
+                }));
 
         svr.Post("/api/adjust",
                  guarded([](core::LocalBackend& b, const Request& req, Response& res) {

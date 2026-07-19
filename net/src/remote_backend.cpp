@@ -99,14 +99,15 @@ std::optional<core::Product> RemoteBackend::lookup_product(const std::string& ba
 
 int64_t RemoteBackend::register_product(const std::string& name,
                                         const std::string& brand,
+                                        const std::string& category,
                                         double size_value,
                                         const std::string& size_unit,
                                         const std::string& barcode,
                                         std::optional<core::Money> price)
 {
     json body{ { "name", name },       { "brand", brand },
-               { "size_value", size_value }, { "size_unit", size_unit },
-               { "barcode", barcode } };
+               { "category", category }, { "size_value", size_value },
+               { "size_unit", size_unit }, { "barcode", barcode } };
     if (price)
         body["price_minor"] = price->minor();
 
@@ -129,13 +130,15 @@ bool RemoteBackend::set_price(const std::string& barcode, const core::Money& pri
 
 bool RemoteBackend::update_product(const std::string& barcode,
                                    const std::string& name,
-                                   const std::string& brand, double size_value,
+                                   const std::string& brand,
+                                   const std::string& category, double size_value,
                                    const std::string& size_unit)
 {
     auto res = impl_->client.Post(
         "/api/products/update", impl_->auth,
         json{ { "barcode", barcode }, { "name", name }, { "brand", brand },
-              { "size_value", size_value }, { "size_unit", size_unit } }.dump(),
+              { "category", category }, { "size_value", size_value },
+              { "size_unit", size_unit } }.dump(),
         "application/json");
     if (res && res->status == 404)
         return false;
@@ -157,18 +160,41 @@ bool RemoteBackend::retire_product(const std::string& barcode)
 std::optional<core::Product> RemoteBackend::intake(const std::string& barcode,
                                                    int64_t quantity,
                                                    const std::string& note,
-                                                   std::optional<core::Money> cost)
+                                                   std::optional<core::Money> cost,
+                                                   const std::string& supplier)
 {
     json body{ { "barcode", barcode }, { "quantity", quantity },
                { "note", note } };
     if (cost)
         body["cost_minor"] = cost->minor();
+    if (!supplier.empty())
+        body["supplier"] = supplier;
 
     auto res = impl_->client.Post("/api/intake", impl_->auth, body.dump(),
                                   "application/json");
     if (res && res->status == 404)
         return std::nullopt;
     return product_from_json(expect_ok(res, impl_->base_url, "intake"));
+}
+
+std::vector<core::Brand> RemoteBackend::list_brands()
+{
+    return brands_from_json(expect_ok(
+        impl_->client.Get("/api/brands", impl_->auth), impl_->base_url, "brands"));
+}
+
+std::vector<core::Category> RemoteBackend::list_categories()
+{
+    return categories_from_json(expect_ok(
+        impl_->client.Get("/api/categories", impl_->auth), impl_->base_url,
+        "categories"));
+}
+
+std::vector<core::Supplier> RemoteBackend::list_suppliers()
+{
+    return suppliers_from_json(expect_ok(
+        impl_->client.Get("/api/suppliers", impl_->auth), impl_->base_url,
+        "suppliers"));
 }
 
 std::optional<core::Product> RemoteBackend::adjust(const std::string& barcode,
