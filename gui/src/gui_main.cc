@@ -10,6 +10,7 @@
 // Flags: --db <path> --local --keyboard --pid <hex> --selftest
 // ============================================================================
 
+#include "intake_controller.hh"
 #include "sale_controller.hh"
 #include "view_anim.hh"
 #include "views.hh"
@@ -286,17 +287,40 @@ int main(int argc, char** argv)
 
     // ── selftest: the full wiring without pixels (CI-able) ─────────────────
     if (selftest) {
-        std::string barcode = "999" + std::to_string(
+        std::string stamp = std::to_string(
             std::chrono::duration_cast<std::chrono::seconds>(
                 std::chrono::system_clock::now().time_since_epoch()).count());
-        backend->register_product("SELFTEST", "", "", 0, "", barcode,
+
+        // Leg 1 — VENTA: register, scan, pay; the thanks banner proves it.
+        std::string sale_bc = "999" + stamp;
+        backend->register_product("SELFTEST", "", "", 0, "", sale_bc,
                                   core::Money::from_minor(123));
-        ctl.scan(barcode);
+        ctl.scan(sale_bc);
         ctl.pay("cash");
-        bool ok = ctl.thanks_active() && ctl.thanks_total().minor() == 123 &&
-                  ctl.cart().empty();
-        std::printf("GUI SELFTEST %s (backend: %s)\n", ok ? "OK" : "FAIL",
-                    backend_label.c_str());
+        bool sale_ok = ctl.thanks_active() && ctl.thanks_total().minor() == 123 &&
+                       ctl.cart().empty();
+
+        // Leg 2 — INGRESO: register an unknown inline, count a box by typing
+        // "11", confirm with a supplier; stock must reflect exactly 11.
+        std::string in_bc = "888" + stamp;
+        gui::IntakeController intake(*backend);
+        intake.scan(in_bc); // unknown -> needs registration
+        intake.register_and_add("SELFTEST-INGRESO", "MarcaX", "CatX", 0, "",
+                                core::Money::from_minor(200));
+        intake.type_digit('1');
+        intake.type_digit('1');
+        intake.commit_count(); // count the box by hand: 11
+        intake.set_supplier("Proveedor Selftest");
+        intake.confirm();
+        auto stocked = backend->lookup_product(in_bc);
+        bool intake_ok = intake.rows().empty() && stocked.has_value() &&
+                         stocked->stock_cached == 11 &&
+                         stocked->brand == "MarcaX";
+
+        bool ok = sale_ok && intake_ok;
+        std::printf("GUI SELFTEST %s (venta:%s ingreso:%s, backend: %s)\n",
+                    ok ? "OK" : "FAIL", sale_ok ? "ok" : "FAIL",
+                    intake_ok ? "ok" : "FAIL", backend_label.c_str());
         return ok ? 0 : 1;
     }
 

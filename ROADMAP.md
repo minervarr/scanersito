@@ -185,9 +185,27 @@ future multi-store rollup (not built).
       now; a header grouping a delivery is a later normalization)
 - [ ] Multi-store rollup: per-store servers merged by UUID; a central view
 
+### GUI INGRESO counting screen (Method A) — v0.5.0
+
+Scan a package to count it; scan again = +1; or count a box by hand and TYPE
+the number to override; unknown scan = register inline; CONFIRMAR = one
+backend.intake per row with the session supplier.
+
+- [x] `gui/src/intake_controller.*` — the counting logic as tested pure logic
+      (12 unit tests): scan/+1, type-to-override count, inline register_and_add,
+      set_active/remove, confirm (one intake/row + supplier), cancel, summary
+- [x] `--selftest` intake leg: register inline -> type 11 -> confirm -> stock
+      == 11 with supplier (venta + ingreso both proven, CI-able, windowless)
+- [ ] Interactive rendering: `draw_intake` (count rows, active highlight, live
+      count edit, inline registration panel + brand/category/supplier
+      autocomplete + unit picker, confirm-summary), VENTA/INGRESO header
+      toggle, input routing (USB=scan / digits=count; --keyboard heuristic
+      >=6 chars = scan, 1-4 digits = count), `--intake` start flag — DEFERRED
+      (unverifiable Vulkan UI without a display; logic + selftest land first)
+
 ### Later GUI polish
 
-- [ ] GUI registration/intake form (today: sale point only, by design)
+- [x] GUI intake COUNTING logic + selftest (render layer pending, above)
 - [x] Borderless fullscreen (kiosk mode, in-app SALIR)
 - [x] Customer display is opt-in (unsafe-hours toggle; --customer to start on)
 - [x] --lean mode (no animations) for weak hardware
