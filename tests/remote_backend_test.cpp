@@ -79,7 +79,7 @@ TEST(remote_backend_full_contract_over_http)
 
     // Edit + retire over the wire.
     CHECK(backend.update_product("7750049013952", "Coca-Cola 350ml",
-                                 "Coca-Cola", 350, "ml"));
+                                 "Coca-Cola", "", 350, "ml"));
     CHECK(!backend.update_product("000000", "X", "", "", 0, ""));
     CHECK_EQ(backend.lookup_product("7750049013952")->name,
              std::string("Coca-Cola 350ml"));
@@ -88,6 +88,37 @@ TEST(remote_backend_full_contract_over_http)
     CHECK(!backend.retire_product("000000"));
     CHECK_EQ(backend.search_products("").size(), static_cast<size_t>(0));
     CHECK(!backend.lookup_product("7750049013952")->is_active);
+}
+
+TEST(remote_v4_catalog_round_trips_over_http)
+{
+    LiveServer s;
+    net::RemoteBackend backend(s.url(), s.register_device());
+
+    backend.register_product("Shampoo Frescura", "MarcaPrueba", "Cuidado personal",
+                             400, "ml", "1111111111116", Money::from_minor(890));
+    auto p = backend.lookup_product("1111111111116");
+    CHECK(p.has_value());
+    CHECK_EQ(p->brand, std::string("MarcaPrueba"));
+    CHECK_EQ(p->category, std::string("Cuidado personal"));
+
+    // Supplier crosses the wire on intake and resolves to a row.
+    backend.intake("1111111111116", 8, "lote", Money::from_minor(300),
+                   "Distribuidora Norte");
+
+    auto has = [](const auto& v, const std::string& n) {
+        for (const auto& e : v) if (e.name == n) return true;
+        return false;
+    };
+    CHECK(has(backend.list_brands(), "MarcaPrueba"));
+    CHECK(has(backend.list_categories(), "Cuidado personal"));
+    CHECK(has(backend.list_suppliers(), "Distribuidora Norte"));
+
+    auto stmt = s.conn->prepare(
+        "SELECT s.name FROM stock_movements m JOIN suppliers s "
+        "ON s.id = m.supplier_id WHERE m.type='intake'");
+    CHECK(stmt->step());
+    CHECK_EQ(stmt->column_text(0), std::string("Distribuidora Norte"));
 }
 
 TEST(remote_backend_reports_bad_payment_as_error)

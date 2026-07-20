@@ -39,9 +39,9 @@ TEST(csv_export_has_header_and_rows)
     f.backend->intake("7750049013952", 7, "");
 
     std::string out = csv::export_catalog(*f.backend);
-    CHECK(contains(out, "codigo;nombre;marca;tamano;unidad;precio;stock;ingreso;costo_unit"));
+    CHECK(contains(out, "codigo;nombre;marca;categoria;tamano;unidad;precio;stock;ingreso;costo_unit;proveedor"));
     // Price WITHOUT grouping spaces (must reimport cleanly), comma decimal.
-    CHECK(contains(out, "7750049013952;Coca-Cola;Coca-Cola;350;ml;5,30;7;;"));
+    CHECK(contains(out, "7750049013952;Coca-Cola;Coca-Cola;;350;ml;5,30;7;;;"));
 }
 
 TEST(csv_export_quotes_fields_with_separators)
@@ -57,8 +57,8 @@ TEST(csv_import_registers_new_product_with_price_and_intake)
 {
     Fixture f;
     std::string sheet =
-        "codigo;nombre;marca;tamano;unidad;precio;stock;ingreso;costo_unit\n"
-        "7750049013952;Coca-Cola;Coca-Cola;350;ml;5,30;;10;2,80\n";
+        "codigo;nombre;marca;categoria;tamano;unidad;precio;stock;ingreso;costo_unit;proveedor\n"
+        "7750049013952;Coca-Cola;Coca-Cola;;350;ml;5,30;;10;2,80;\n";
 
     auto report = csv::import_catalog(*f.backend, sheet);
     CHECK_EQ(report.registered, 1);
@@ -85,8 +85,8 @@ TEST(csv_import_updates_name_and_price_of_existing)
                                 Money::from_minor(500));
 
     std::string sheet =
-        "codigo;nombre;marca;tamano;unidad;precio;stock;ingreso;costo_unit\n"
-        "7750049013952;Coca-Cola 350ml;Coca-Cola;350;ml;5,30;;;\n";
+        "codigo;nombre;marca;categoria;tamano;unidad;precio;stock;ingreso;costo_unit;proveedor\n"
+        "7750049013952;Coca-Cola 350ml;Coca-Cola;;350;ml;5,30;;;;\n";
 
     auto report = csv::import_catalog(*f.backend, sheet);
     CHECK_EQ(report.registered, 0);
@@ -124,11 +124,11 @@ TEST(csv_import_collects_row_errors_and_continues)
 {
     Fixture f;
     std::string sheet =
-        "codigo;nombre;marca;tamano;unidad;precio;stock;ingreso;costo_unit\n"
-        ";SinCodigo;;;;1,00;;;\n"                       // no barcode
-        "22222222;;;;;1,00;;;\n"                        // new but no name
-        "33333333;Pan;;;;abc;;;\n"                      // bad price
-        "44444444;Leche;;;;4,80;;5;\n";                 // good
+        "codigo;nombre;marca;categoria;tamano;unidad;precio;stock;ingreso;costo_unit;proveedor\n"
+        ";SinCodigo;;;;;1,00;;;;\n"                       // no barcode
+        "22222222;;;;;;1,00;;;;\n"                        // new but no name
+        "33333333;Pan;;;;;abc;;;;\n"                      // bad price
+        "44444444;Leche;;;;;4,80;;5;;\n";                 // good
 
     auto report = csv::import_catalog(*f.backend, sheet);
     CHECK_EQ(report.registered, 1); // only Leche
@@ -143,8 +143,8 @@ TEST(csv_import_parses_quoted_fields)
 {
     Fixture f;
     std::string sheet =
-        "codigo;nombre;marca;tamano;unidad;precio;stock;ingreso;costo_unit\n"
-        "55555555;\"Galleta; \"\"surtida\"\"\";;;;2,00;;;\n";
+        "codigo;nombre;marca;categoria;tamano;unidad;precio;stock;ingreso;costo_unit;proveedor\n"
+        "55555555;\"Galleta; \"\"surtida\"\"\";;;;;2,00;;;;\n";
 
     auto report = csv::import_catalog(*f.backend, sheet);
     CHECK_EQ(report.registered, 1);
@@ -159,8 +159,8 @@ TEST(csv_import_stock_column_is_read_only)
                                 Money::from_minor(50));
 
     std::string sheet =
-        "codigo;nombre;marca;tamano;unidad;precio;stock;ingreso;costo_unit\n"
-        "22222222;Pan;;;;0,50;999;;\n"; // 999 must be ignored
+        "codigo;nombre;marca;categoria;tamano;unidad;precio;stock;ingreso;costo_unit;proveedor\n"
+        "22222222;Pan;;;;;0,50;999;;;\n"; // 999 must be ignored
 
     csv::import_catalog(*f.backend, sheet);
     CHECK_EQ(f.backend->lookup_product("22222222")->stock_cached, 0);

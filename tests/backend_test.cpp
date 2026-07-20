@@ -155,7 +155,7 @@ TEST(backend_update_product_keeps_old_receipts)
     backend.record_sale(req);
 
     CHECK(backend.update_product("7750049013952", "Coca-Cola 350ml",
-                                 "Coca-Cola", 350, "ml"));
+                                 "Coca-Cola", "", 350, "ml"));
     CHECK(!backend.update_product("000000", "X", "", "", 0, ""));
     CHECK_EQ(backend.lookup_product("7750049013952")->name,
              std::string("Coca-Cola 350ml"));
@@ -194,4 +194,52 @@ TEST(backend_search_products)
 
     CHECK_EQ(backend.search_products("cola").size(), static_cast<size_t>(1));
     CHECK_EQ(backend.search_products("").size(),     static_cast<size_t>(2)); // all
+}
+
+// v4 catalog: brand/category arrive as names, resolve to rows, and come back
+// as the product's cached names; the distinct names feed autocomplete.
+static bool has_name(const std::vector<std::string>& names, const std::string& n)
+{
+    for (const auto& x : names)
+        if (x == n) return true;
+    return false;
+}
+
+TEST(backend_register_carries_brand_and_category_names)
+{
+    auto conn = make_db();
+    LocalBackend backend(*conn, std::nullopt);
+    backend.register_product("Shampoo Frescura", "MarcaPrueba", "Cuidado personal",
+                             400, "ml", "1111111111116", Money::from_minor(890));
+
+    auto p = backend.lookup_product("1111111111116");
+    CHECK(p.has_value());
+    CHECK_EQ(p->brand, std::string("MarcaPrueba"));
+    CHECK_EQ(p->category, std::string("Cuidado personal"));
+
+    std::vector<std::string> brands, cats;
+    for (const auto& b : backend.list_brands())     brands.push_back(b.name);
+    for (const auto& c : backend.list_categories()) cats.push_back(c.name);
+    CHECK(has_name(brands, "MarcaPrueba"));
+    CHECK(has_name(cats, "Cuidado personal"));
+}
+
+TEST(backend_intake_records_supplier)
+{
+    auto conn = make_db();
+    LocalBackend backend(*conn, std::nullopt);
+    backend.register_product("Pan", "", "", 0, "", "22222222", Money::from_minor(50));
+
+    backend.intake("22222222", 8, "lote", Money::from_minor(30), "Panaderia Sur");
+
+    std::vector<std::string> sups;
+    for (const auto& s : backend.list_suppliers()) sups.push_back(s.name);
+    CHECK(has_name(sups, "Panaderia Sur"));
+
+    // The movement points at the resolved supplier row.
+    auto stmt = conn->prepare(
+        "SELECT s.name FROM stock_movements m JOIN suppliers s "
+        "ON s.id = m.supplier_id WHERE m.type='intake'");
+    CHECK(stmt->step());
+    CHECK_EQ(stmt->column_text(0), std::string("Panaderia Sur"));
 }

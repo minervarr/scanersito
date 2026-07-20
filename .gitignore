@@ -3,6 +3,9 @@ build/
 *.db-wal
 *.db-shm
 
+# Assistant/editor tool scratch dirs (skills caches)
+.qwen/
+
 # Android (gradle caches + NDK intermediates + generated SPIR-V assets;
 # real outputs land in build/android/, covered by build/ above)
 platform/android/.gradle/
