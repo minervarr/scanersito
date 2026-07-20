@@ -14,7 +14,9 @@ add_executable(scanersito_tests
     protocol_test.cpp
     remote_backend_test.cpp
     sale_controller_test.cpp
-    ${CMAKE_SOURCE_DIR}/gui/src/sale_controller.cc  # the GUI's tested logic
+    intake_controller_test.cpp
+    ${CMAKE_SOURCE_DIR}/gui/src/sale_controller.cc    # the GUI's tested logic
+    ${CMAKE_SOURCE_DIR}/gui/src/intake_controller.cc  # INGRESO counting logic
 )
 target_link_libraries(scanersito_tests PRIVATE scanersito_core scanersito_net)
 if(MSVC)

@@ -58,6 +58,7 @@ add_executable(scanersito_gui
     src/gui_main.cc
     src/views.cc
     src/sale_controller.cc
+    src/intake_controller.cc
     ${CMAKE_SOURCE_DIR}/framework/vk_canvas/platform/windows/win32_platform.cc
     ${CMAKE_SOURCE_DIR}/cli/src/os/paths.cpp   # shared desktop data-dir logic
 )
