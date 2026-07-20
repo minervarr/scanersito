@@ -25,6 +25,7 @@ int cmd_stock(App& app, const std::vector<std::string>& args);
 int cmd_report(App& app, const std::vector<std::string>& args);
 int cmd_export(App& app, const std::vector<std::string>& args);
 int cmd_import(App& app, const std::vector<std::string>& args);
+int cmd_suppliers(App& app, const std::vector<std::string>& args);
 
 // Keyboard-wedge bridge: opens the scanner (raw USB, like the app) and TYPES
 // each decoded barcode + Enter into whatever window has focus — so the same

@@ -67,6 +67,7 @@ void print_usage()
         "  import [file.csv] [--preview]   apply an edited CSV (prices, new rows,\n"
         "                           'ingreso'); --preview shows the plan, writes nothing\n"
         "  wedge                    type scans into the focused app (for a spreadsheet)\n"
+        "  suppliers                list registered suppliers (for reordering)\n"
         "\n"
         "Client-server:\n"
         "  serve [--port <n>]       run the LAN server on this PC (default 7350)\n"
@@ -336,6 +337,7 @@ int main(int argc, char** argv)
         if (command == "report")  return cli::cmd_report(app, args);
         if (command == "export")  return cli::cmd_export(app, args);
         if (command == "import")  return cli::cmd_import(app, args);
+        if (command == "suppliers") return cli::cmd_suppliers(app, args);
     } catch (const std::exception& e) {
         std::fprintf(stderr, "[x] %s\n", e.what());
         return 1;

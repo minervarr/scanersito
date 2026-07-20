@@ -575,6 +575,25 @@ int cmd_import(App& app, const std::vector<std::string>& args)
     return 0;
 }
 
+// ---- suppliers (v4 catalog) -----------------------------------------------
+
+int cmd_suppliers(App& app, const std::vector<std::string>& /*args*/)
+{
+    auto suppliers = app.backend.list_suppliers();
+    if (suppliers.empty()) {
+        std::printf("(sin proveedores todavia — se crean al registrar un "
+                    "ingreso con proveedor)\n");
+        return 0;
+    }
+    std::printf("Proveedores (%zu):\n", suppliers.size());
+    for (const auto& s : suppliers) {
+        std::printf("  %-28s %s%s\n", s.name.c_str(),
+                    s.phone.empty() ? "" : ("tel " + s.phone).c_str(),
+                    s.note.empty() ? "" : ("  " + s.note).c_str());
+    }
+    return 0;
+}
+
 // Keyboard-wedge bridge: scanner -> keystrokes into the focused window.
 int cmd_wedge(uint16_t pid)
 {
