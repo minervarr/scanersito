@@ -147,6 +147,44 @@ live under `framework/`; engine has no input system (host owns event loop).
 - [ ] GUI buttons for export/import (today: CLI only) — maybe unnecessary
 - [ ] Optional: import writes stock back / clears ingreso to prevent double-apply
 
+## Catalog foundation — brands / categories / suppliers (v4) — v0.5.0
+
+Scalable grouping layer ABOVE per-barcode SKUs, so a non-technical seller
+enters consistent data and purchases are traceable. Names at the seam / ids in
+the DB (find_or_create, case-insensitive); brand/category are transactionally-
+maintained name caches on products (like `stock_cached`). UUID-enabled for a
+future multi-store rollup (not built).
+
+- [x] Migration v4: `brands`/`categories`/`suppliers` tables (uuid + NOCASE
+      unique name); products `brand_id`/`category_id` + `category` cache;
+      `stock_movements.supplier_id`; backfill legacy brand text; seed common
+      Peru brands + categories
+- [x] Domain + repos: Brand/Category/Supplier `find_or_create` + `list`;
+      product read/create/update carry ids and keep name caches in sync
+- [x] Services: `register_product`/`update_product` take brand+category NAMES;
+      `intake` takes an optional supplier name — all resolved in-transaction
+- [x] Backend seam + HTTP: brand/category on register/update, supplier on
+      intake, `list_brands`/`list_categories`/`list_suppliers`
+      (`GET /api/brands|categories|suppliers`); round-trip tested local + HTTP
+- [x] CSV: 11-column header (`categoria` after `marca`, `proveedor` after
+      `costo_unit`); `import --preview` dry-run (plan + per-row summary, writes
+      nothing) — the bulk "confirm before writing" guard
+- [x] CLI: `product add|edit` + `intake` prompt for brand/category/supplier;
+      `suppliers` list command
+- [ ] Phone: brand + categoria fields + tappable brand/category suggestion
+      strip (from list_brands/categories) + supplier on intake — DEFERRED
+      (form is a cramped single-focus QWERTY screen; needs a layout redesign
+      and on-device verification. Wire format is additive/back-compatible, so
+      the current phone still works against a v4 server)
+- [ ] Sales-by-brand / by-category report + supplier supply-history view
+      (data captured on movements now; surfacing is a later report)
+- [ ] Method B — electronic receipt (SUNAT UBL 2.1 XML) intake: parse a
+      supplier's Factura/Boleta, map lines to our barcodes via a learned
+      mapping, preview → apply as intake (zero counting when XML is available)
+- [ ] Purchases/delivery header table (supplier is on the intake movement for
+      now; a header grouping a delivery is a later normalization)
+- [ ] Multi-store rollup: per-store servers merged by UUID; a central view
+
 ### Later GUI polish
 
 - [ ] GUI registration/intake form (today: sale point only, by design)
