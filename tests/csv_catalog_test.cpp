@@ -152,6 +152,29 @@ TEST(csv_import_parses_quoted_fields)
              std::string("Galleta; \"surtida\""));
 }
 
+TEST(csv_import_preview_computes_plan_but_writes_nothing)
+{
+    Fixture f;
+    std::string sheet =
+        "codigo;nombre;marca;categoria;tamano;unidad;precio;stock;ingreso;costo_unit;proveedor\n"
+        "7750049013952;Coca-Cola;Coca-Cola;Bebidas;350;ml;5,30;;10;2,80;Distribuidora\n";
+
+    auto plan = csv::import_catalog(*f.backend, sheet, /*apply=*/false);
+    CHECK_EQ(plan.registered, 1);
+    CHECK_EQ(plan.intakes, 1);
+    CHECK(!plan.changes.empty());
+    // The dry-run must not have touched the database.
+    CHECK(!f.backend->lookup_product("7750049013952").has_value());
+
+    // Applying the same sheet now really writes it.
+    auto done = csv::import_catalog(*f.backend, sheet, /*apply=*/true);
+    CHECK_EQ(done.registered, 1);
+    CHECK_EQ(done.intakes, 1);
+    auto p = f.backend->lookup_product("7750049013952");
+    CHECK(p.has_value());
+    CHECK_EQ(p->stock_cached, 10);
+}
+
 TEST(csv_import_stock_column_is_read_only)
 {
     Fixture f;

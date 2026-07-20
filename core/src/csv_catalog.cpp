@@ -163,7 +163,8 @@ std::string export_catalog(Backend& backend)
     return out;
 }
 
-ImportReport import_catalog(Backend& backend, const std::string& csv_text)
+ImportReport import_catalog(Backend& backend, const std::string& csv_text,
+                            bool apply)
 {
     ImportReport report;
 
@@ -227,13 +228,20 @@ ImportReport import_catalog(Backend& backend, const std::string& csv_text)
         }
         double size = parse_size(field(4));
 
+        auto note = [&](const std::string& msg) {
+            report.changes.push_back("linea " + std::to_string(line) + ": " + msg);
+        };
+
         try {
             auto existing = backend.lookup_product(barcode);
             if (!existing) {
                 if (name.empty()) { err("producto nuevo sin nombre"); continue; }
-                backend.register_product(name, brand, category, size, unit,
-                                         barcode, price);
+                if (apply)
+                    backend.register_product(name, brand, category, size, unit,
+                                             barcode, price);
                 report.registered++;
+                note("nuevo " + name + " (" + barcode + ")" +
+                     (price ? " a " + price_plain(*price) : ""));
             } else {
                 std::string new_name = name.empty() ? existing->name : name;
                 bool changed = new_name != existing->name ||
@@ -242,23 +250,30 @@ ImportReport import_catalog(Backend& backend, const std::string& csv_text)
                                unit != existing->size_unit ||
                                std::abs(size - existing->size_value) > 1e-9;
                 if (changed) {
-                    backend.update_product(barcode, new_name, brand, category,
-                                           size, unit);
+                    if (apply)
+                        backend.update_product(barcode, new_name, brand, category,
+                                               size, unit);
                     report.updated++;
+                    note("actualiza " + new_name + " (" + barcode + ")");
                 }
                 if (price) {
                     bool diff = !existing->current_price ||
                                 existing->current_price->minor() != price->minor();
                     if (diff) {
-                        backend.set_price(barcode, *price);
+                        if (apply)
+                            backend.set_price(barcode, *price);
                         report.priced++;
+                        note("precio " + barcode + " -> " + price_plain(*price));
                     }
                 }
             }
 
             if (ingreso > 0) {
-                backend.intake(barcode, ingreso, "csv", costo, supplier);
+                if (apply)
+                    backend.intake(barcode, ingreso, "csv", costo, supplier);
                 report.intakes++;
+                note("ingreso +" + std::to_string(ingreso) + " " + barcode +
+                     (supplier.empty() ? "" : " (" + supplier + ")"));
             }
         } catch (const std::exception& e) {
             err(e.what());

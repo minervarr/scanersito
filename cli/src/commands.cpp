@@ -531,7 +531,16 @@ int cmd_export(App& app, const std::vector<std::string>& args)
 
 int cmd_import(App& app, const std::vector<std::string>& args)
 {
-    std::string path = args.empty() ? "catalogo.csv" : args[0];
+    // `--preview` (or `-n`) anywhere = dry-run: show what WOULD change, write
+    // nothing. Everything else is the file path (default catalogo.csv).
+    bool        preview = false;
+    std::string path;
+    for (const std::string& a : args) {
+        if (a == "--preview" || a == "-n") preview = true;
+        else if (path.empty())             path = a;
+    }
+    if (path.empty()) path = "catalogo.csv";
+
     std::ifstream in(path, std::ios::binary);
     if (!in) {
         std::printf("[x] No se pudo leer %s\n", path.c_str());
@@ -540,19 +549,29 @@ int cmd_import(App& app, const std::vector<std::string>& args)
     std::stringstream ss;
     ss << in.rdbuf();
 
-    auto report = core::csv::import_catalog(app.backend, ss.str());
-    std::printf("Importado: %d nuevo(s), %d actualizado(s), %d precio(s), "
+    auto report = core::csv::import_catalog(app.backend, ss.str(), !preview);
+
+    if (preview)
+        std::printf("=== VISTA PREVIA (no se escribio nada) ===\n");
+    for (const std::string& c : report.changes)
+        std::printf("  %s\n", c.c_str());
+    std::printf("%s: %d nuevo(s), %d actualizado(s), %d precio(s), "
                 "%d ingreso(s).\n",
+                preview ? "Se aplicaria" : "Importado",
                 report.registered, report.updated, report.priced, report.intakes);
     for (const std::string& e : report.errors)
         std::printf("  [!] %s\n", e.c_str());
     if (!report.errors.empty())
-        std::printf("%zu fila(s) con error fueron ignoradas; el resto se "
-                    "aplico.\n", report.errors.size());
-    if (report.intakes > 0)
+        std::printf("%zu fila(s) con error %s.\n", report.errors.size(),
+                    preview ? "se ignorarian" : "fueron ignoradas; el resto se aplico");
+    if (preview) {
+        std::printf("\nRevisa el resumen. Para aplicarlo:\n  scanersito import %s\n",
+                    path.c_str());
+    } else if (report.intakes > 0) {
         std::printf("\n[!] La columna 'ingreso' YA sumo al stock. NO importes\n"
                     "    este mismo archivo otra vez (sumaria de nuevo). Para\n"
                     "    la proxima entrega, exporta un archivo nuevo.\n");
+    }
     return 0;
 }
 
