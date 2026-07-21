@@ -13,8 +13,8 @@ work stays on track. `ROADMAP.md` is the living TODO list — check items off
 ## Build & test commands
 
 ```
-platform\windows\build.bat                    # desktop: MSVC+Ninja -> build\windows\
-platform/linux/build.sh                       # desktop: gcc/clang  -> build/linux/ (never yet run)
+scripts\windows\build.bat                    # desktop: MSVC+Ninja -> build\windows\
+scripts/linux/build.sh                       # desktop: gcc/clang  -> build/linux/
 platform\android\build_android.bat [install|release]  # APK -> build\android\ (+ adb install)
 
 build\windows\tests\scanersito_tests.exe      # the whole test suite (fast, in-memory SQLite)
@@ -142,8 +142,11 @@ separately-maintained lists.
 
 1. **Monorepo separated by concern**, root named after the product:
    `core/` (business logic — zero UI deps), `net/` (LAN API), `scanner/`
-   (hardware I/O), `cli/`, `platform/` (per-platform builds/hosts),
-   `framework/` (Vulkan engine submodule), `gui/` + `mcp/` (later).
+   (hardware I/O), `cli/`, `platform/` (per-platform build systems that need
+   more than a compiler — currently just `android/`, with its Gradle
+   project), `scripts/` (thin build entry points for platforms that only
+   need cmake+ninja+a compiler — `windows/`, `linux/`), `framework/`
+   (Vulkan engine submodule), `gui/` + `mcp/` (later).
 2. **GUI technology:** the vk_canvas engine (submodule at
    `framework/vk_canvas`, github.com/minervarr/Vk_Canvas_Lb_LAW) for all
    GPU-accelerated UI. The Android client already consumes it.
@@ -152,11 +155,11 @@ separately-maintained lists.
 4. **Manifest rule:** folder names describe *code architecture*; project
    metadata lives in root `manifest.json` — never encoded in folder names.
 5. **Platform isolation:** ~95% of code platform-agnostic. All platforms are
-   EQUAL PEERS under root `platform/` (windows/linux/android), each with its
-   build entry, outputs to `build/<platform>/`. Never put platform-named
-   files at the repo root; no platform is "the" project. Small OS quirks
-   inside an otherwise portable component go in an `os/` subfolder there
-   (e.g. `cli/src/os/console.cpp`).
+   EQUAL PEERS, each with its own build entry (`platform/android/` or
+   `scripts/<windows|linux>/`) outputting to `build/<platform>/`. Never put
+   platform-named files at the repo root; no platform is "the" project.
+   Small OS quirks inside an otherwise portable component go in an `os/`
+   subfolder there (e.g. `cli/src/os/console.cpp`).
 6. **No demo copy-paste:** from third-party demos take build configs and
    library init code only; write UI components and business logic from
    scratch. (The Android host reuses the engine's platform seam files from

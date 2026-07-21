@@ -1,4 +1,4 @@
-#!/bin/sh
+#!/usr/bin/env bash
 # scanersito desktop build (Linux / Raspberry Pi). Builds the CLI + server
 # (the GUI is Windows-only until the engine grows its Wayland backend).
 #
