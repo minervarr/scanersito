@@ -1,0 +1,7 @@
+# Zebra LS2208 in IBM Hand-held (OPOS) mode — allow libusb access without
+# root for the active seat's user (scanersito CLI/GUI raw-USB scanner).
+#
+# Install:
+#   sudo cp scripts/linux/99-scanersito-scanner.rules /etc/udev/rules.d/
+#   sudo udevadm control --reload && sudo udevadm trigger
+SUBSYSTEM=="usb", ATTRS{idVendor}=="05e0", MODE="0660", TAG+="uaccess"

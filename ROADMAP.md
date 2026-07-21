@@ -210,6 +210,8 @@ backend.intake per row with the session supplier.
 - [x] Customer display is opt-in (unsafe-hours toggle; --customer to start on)
 - [x] --lean mode (no animations) for weak hardware
 - [ ] Design doc retro-fit into docs/superpowers/specs/
+- [ ] Wayland beep: terminal bell only — a real refusal sound needs an audio
+      path (canberra/pipewire) or the scanner's own beeper config
 
 ## Raspberry Pi deployment (owner's plan: Pi as server, temporary)
 
@@ -217,7 +219,13 @@ backend.intake per row with the session supplier.
 - [x] serve --backup-dir (USB stick — never the DB's own SD card)
 - [ ] First real build+run on the Pi (user-run; script untested on hardware)
 - [ ] systemd unit example for auto-start on boot
-- [ ] GUI on Linux — blocked on the engine's Wayland backend (upstream)
+- [x] GUI on Linux (2026-07-21): engine grew its raw-Wayland backend
+      (`platform/linux/` in the submodule: wayland-client + xkbcommon +
+      xdg-shell, no toolkits) and `gui/` split into portable skeleton
+      (`gui_main.cc`) + per-OS skins (`gui/src/os/{win32,wayland}_host.cc`
+      behind `gui/src/host.hh`). Fullscreen kiosk toplevels (no decorations
+      needed), selftest green on Linux. Windows host moved verbatim but
+      needs one rebuild on the Windows PC to confirm.
 
 ## Phase 4 — Ecosystem
 

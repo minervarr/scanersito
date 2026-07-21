@@ -32,8 +32,26 @@ add_subdirectory(scanner)
 add_subdirectory(cli)
 add_subdirectory(tests)
 
-# Desktop GUI (vk_canvas engine) — needs the Vulkan SDK (slangc); Win32 host
-# only so far. Linux joins when the engine grows its Wayland backend.
+# Desktop GUI (vk_canvas engine): Win32 or Linux/Wayland host. Needs slangc
+# (Vulkan SDK / shader-slang) at build time, so a server-only box (Raspberry
+# Pi) without it must still configure — the option defaults ON only where a
+# slangc is actually findable. Override explicitly with -DSCANERSITO_GUI=ON/OFF.
 if(WIN32)
+    set(_gui_default ON)   # the Windows dev PC has the Vulkan SDK
+elseif(UNIX)
+    set(_gui_default OFF)
+    if(VCE_SLANGC OR DEFINED ENV{VULKAN_SDK})
+        set(_gui_default ON)
+    else()
+        find_program(_slangc_probe slangc)
+        if(_slangc_probe)
+            set(_gui_default ON)
+        endif()
+    endif()
+endif()
+option(SCANERSITO_GUI "Build the desktop dual-display GUI" ${_gui_default})
+if(SCANERSITO_GUI)
     add_subdirectory(gui)
+else()
+    message(STATUS "GUI skipped (no slangc found; pass -DSCANERSITO_GUI=ON + -DVCE_SLANGC=/path/to/slangc)")
 endif()

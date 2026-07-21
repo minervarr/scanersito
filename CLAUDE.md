@@ -14,7 +14,8 @@ work stays on track. `ROADMAP.md` is the living TODO list — check items off
 
 ```
 scripts\windows\build.bat                    # desktop: MSVC+Ninja -> build\windows\
-scripts/linux/build.sh                       # desktop: gcc/clang  -> build/linux/
+scripts/linux/build.sh                       # desktop: gcc -> build/linux/ (CLI+server+tests+GUI;
+                                             #   GUI needs slangc — autodetected, else skipped)
 platform\android\build_android.bat [install|release]  # APK -> build\android\ (+ adb install)
 
 build\windows\tests\scanersito_tests.exe      # the whole test suite (fast, in-memory SQLite)
@@ -56,8 +57,11 @@ Implemented: Phase 1 (core + CLI), Phase 2a (client-server), Phase 2c
 (cost per intake, edit/retire, adjust, local-time reports, backups, per-user
 DB location), and Phase 3 v0.4.0: the dual-display GUI (`gui/` —
 SaleController pure logic + two windows rendering it; sale point only,
-intake stays on phone/CLI). Pending: offline sync (2b), PostgreSQL, MCP —
-see `ROADMAP.md`.
+intake stays on phone/CLI). The GUI runs on Windows (raw Win32) AND
+Linux/Wayland (raw wayland-client+xkbcommon via the engine's
+`platform/linux/` backend): `gui/src/gui_main.cc` is the portable skeleton,
+per-OS skins live in `gui/src/os/*_host.cc` behind `gui/src/host.hh`.
+Pending: offline sync (2b), PostgreSQL, MCP — see `ROADMAP.md`.
 
 ## Architecture — the big picture
 
